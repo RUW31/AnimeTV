@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.addCallback
-import androidx.core.view.doOnNextLayout
 import androidx.leanback.widget.BaseGridView
 import androidx.leanback.widget.BrowseFrameLayout
 import androidx.leanback.widget.VerticalGridView
@@ -51,6 +50,7 @@ class MainActivity : ScraperHostActivity(R.layout.activity_home) {
     private var parked = false
     private var update: AppUpdate? = null
 
+    private var firstRowKey: String? = null
     private var zone = Zone.HERO
     private var featured: List<Anime> = emptyList()
     private var featuredIndex = 0
@@ -166,16 +166,17 @@ class MainActivity : ScraperHostActivity(R.layout.activity_home) {
     private fun renderRows() {
         rail.setItems(menu())
         rowsAdapter.submitList(feed().rows()) {
-            // Con el foco en el destacado, siempre asoma la primera fila (p. ej. "Continuar viendo" recién creada).
-            // Se espera a que la lista coloque las filas nuevas; si no, la posición se corre con ellas.
-            if (rowsView.hasPendingAdapterUpdates()) rowsView.doOnNextLayout { showFirstRow() } else showFirstRow()
+            // Con el foco en el destacado siempre asoma la primera fila. Si es nueva (p. ej. "Continuar
+            // viendo" recién creada), la lista se recoloca entera: si no, se quedaría escondida arriba.
+            val first = rowsAdapter.currentList.firstOrNull()?.key
+            if (zone == Zone.HERO) {
+                if (first != firstRowKey) rowsView.adapter = rowsAdapter
+                rowsView.setSelectedPosition(0)
+            }
+            firstRowKey = first
             // Si la fila donde estabas desapareció, el foco no se queda en el aire.
             if (currentFocus == null && !isStatusVisible) focusContent()
         }
-    }
-
-    private fun showFirstRow() {
-        rowsView.post { if (zone == Zone.HERO) rowsView.setSelectedPosition(0) }
     }
 
     private fun checkUpdate() {

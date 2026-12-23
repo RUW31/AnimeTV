@@ -5,8 +5,10 @@ P=com.example.animetv
 shot() { n=$((n+1)); adb exec-out screencap -p > "capturas/$(printf %02d $n)-$1.png"; }
 key() { for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; sleep 0.5; done; }
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+sleep 75 # el emulador nuevo actualiza Google Play Services y cierra las apps
 adb logcat -c
 adb shell am start -n $P/.MainActivity
+sleep 12; adb shell pidof $P >/dev/null || { echo "La app no estaba viva: se reabre"; adb shell am start -n $P/.MainActivity; }
 sleep 6; shot carga
 sleep 25; shot destacado
 sleep 15; shot destacado-2

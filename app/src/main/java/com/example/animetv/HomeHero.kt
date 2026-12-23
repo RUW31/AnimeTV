@@ -151,7 +151,8 @@ class HomeHero(private val activity: MainActivity) {
             override fun onLoadFailed(errorDrawable: Drawable?) {
                 if (isBanner) {
                     withoutBanner.add(url)
-                    if (cover == shownImage) showCover(cover)
+                    // Glide no permite iniciar otra carga dentro de este aviso: se hace justo después.
+                    images[slot].post { if (cover == shownImage && !activity.isDestroyed) showCover(cover) }
                 }
             }
 

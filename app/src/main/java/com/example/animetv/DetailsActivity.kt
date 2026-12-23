@@ -42,11 +42,15 @@ class DetailsActivity : ScraperHostActivity(R.layout.activity_main) {
         const val EXTRA_URL = "extra_url"
         const val EXTRA_IMAGE = "extra_image"
 
-        fun intent(context: Context, anime: Anime): Intent =
+        /** Al terminar de cargar, reproduce directamente lo que toca (botón "Reproducir" de Inicio). */
+        const val EXTRA_AUTOPLAY = "extra_autoplay"
+
+        fun intent(context: Context, anime: Anime, autoplay: Boolean = false): Intent =
             Intent(context, DetailsActivity::class.java)
                 .putExtra(EXTRA_TITLE, anime.title)
                 .putExtra(EXTRA_URL, anime.url)
                 .putExtra(EXTRA_IMAGE, anime.image)
+                .putExtra(EXTRA_AUTOPLAY, autoplay)
     }
 }
 
@@ -125,7 +129,13 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
             details = d
             host.hideStatus()
             host.setBackdrop(d.backdrop)
+            Store.saveGenres(anime.url, d.genres)
             showDetails(d)
+            val intent = requireActivity().intent
+            if (intent.getBooleanExtra(DetailsActivity.EXTRA_AUTOPLAY, false)) {
+                intent.removeExtra(DetailsActivity.EXTRA_AUTOPLAY) // solo la primera vez
+                if (episodes.isNotEmpty()) playTarget().let { (i, start) -> play(i, start) }
+            }
         }
     }
 

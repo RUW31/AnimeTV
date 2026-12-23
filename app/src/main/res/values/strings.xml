@@ -6,9 +6,23 @@
     <string name="loading_catalog">Cargando catálogo…</string>
     <string name="no_results">No se encontraron animes.\nRevisa la conexión a internet o si el sitio está disponible.</string>
     <string name="row_continue">Continuar viendo</string>
-    <string name="row_favorites">Mis favoritos</string>
-    <string name="row_explore">Explorar</string>
-    <string name="row_genres">Géneros</string>
+    <string name="row_favorites">Mi lista</string>
+    <string name="row_genres">Explorar géneros</string>
+    <string name="row_new_episodes">Nuevos episodios</string>
+    <string name="row_recommended">Animes recomendados</string>
+    <string name="row_for_you">Te podría interesar</string>
+    <string name="row_airing">En emisión ahora</string>
+    <string name="row_movies">Películas</string>
+    <string name="row_ovas">OVAs</string>
+    <string name="hero_eyebrow">Destacado de hoy</string>
+    <string name="hero_play">Reproducir</string>
+    <string name="hero_details">Más información</string>
+    <string name="hero_add_list">+ Mi lista</string>
+    <string name="hero_in_list">✓ En Mi lista</string>
+    <string name="badge_episode">Ep. %1$d</string>
+    <string name="genre_hint">Pulsa OK para ver todos los animes de este género.</string>
+    <string name="menu_home">Inicio</string>
+    <string name="favorites_empty">Tu lista está vacía.\nMantén pulsado OK sobre un anime para añadirlo.</string>
     <string name="menu_library">Biblioteca</string>
     <string name="menu_search">Buscar</string>
     <string name="menu_history">Historial</string>
@@ -21,7 +35,7 @@
     <string name="update_later">Más tarde</string>
     <string name="update_downloading">Descargando la actualización…</string>
     <string name="update_permission">Activa el permiso para AnimeTV y pulsa Atrás para continuar</string>
-    <string name="update_failed">No se pudo actualizar. Inténtalo de nuevo desde Explorar.</string>
+    <string name="update_failed">No se pudo actualizar. Inténtalo de nuevo desde el menú lateral.</string>
     <string name="refreshing">Actualizando el catálogo…</string>
     <string name="refreshed">Catálogo actualizado</string>
     <string name="offline_catalog">No se pudo actualizar. Se muestra el último catálogo guardado.</string>
@@ -32,7 +46,7 @@
     <string name="menu_open_details">Abrir ficha</string>
     <string name="menu_hide_continue">Quitar de Continuar viendo</string>
     <string name="menu_forget">Borrar lo visto de este anime</string>
-    <string name="action_fav_remove_menu">Quitar de favoritos</string>
+    <string name="action_fav_remove_menu">Quitar de Mi lista</string>
 
     <!-- Biblioteca -->
     <string name="loading_library">Cargando biblioteca…</string>
@@ -59,10 +73,10 @@
     <string name="action_next">Siguiente</string>
     <string name="action_rewatch">Ver de nuevo</string>
     <string name="action_latest">Último episodio</string>
-    <string name="action_fav_add">♡ Añadir a favoritos</string>
-    <string name="action_fav_remove">♥ En favoritos</string>
-    <string name="fav_added">Añadido a Mis favoritos</string>
-    <string name="fav_removed">Quitado de Mis favoritos</string>
+    <string name="action_fav_add">♡ Añadir a Mi lista</string>
+    <string name="action_fav_remove">♥ En Mi lista</string>
+    <string name="fav_added">Añadido a Mi lista</string>
+    <string name="fav_removed">Quitado de Mi lista</string>
     <string name="watched_badge">✓ Visto</string>
     <string name="current_badge">▶ Viendo</string>
     <string name="details_error">No se pudo abrir esta ficha.\nRevisa la conexión y vuelve a intentarlo.</string>

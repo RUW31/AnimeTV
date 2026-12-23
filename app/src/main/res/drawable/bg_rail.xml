@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tapa las tarjetas que se deslizan por debajo del menú y se funde con el contenido. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:right="16dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#EB0B0C12" />
+        </shape>
+    </item>
+    <item
+        android:width="16dp"
+        android:gravity="end|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:endColor="#000B0C12"
+                android:startColor="#EB0B0C12" />
+        </shape>
+    </item>
+</layer-list>

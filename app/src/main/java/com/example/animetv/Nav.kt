@@ -32,11 +32,13 @@ object Catalog {
     private val known = LinkedHashMap<String, Anime>()
 
     fun remember(items: List<Anime>) {
-        items.forEach { if (!it.isEpisode) known[it.url] = it }
+        items.forEach { if (!it.isEpisode) known[SiteConfig.urlKey(it.url)] = it }
     }
 
     fun search(query: String): List<Anime> =
         known.values.filter { it.title.contains(query, ignoreCase = true) }.take(40)
+
+    fun find(url: String): Anime? = known[SiteConfig.urlKey(url)]
 
     fun random(): Anime? = known.values.randomOrNull()
 }
@@ -73,9 +75,12 @@ object Nav {
                 MenuCard.Kind.HISTORY -> activity.startActivity(
                     LibraryActivity.intent(activity, item.label, LibraryActivity.URL_HISTORY)
                 )
+                MenuCard.Kind.FAVORITES -> activity.startActivity(
+                    LibraryActivity.intent(activity, item.label, LibraryActivity.URL_FAVORITES)
+                )
                 MenuCard.Kind.RANDOM -> Catalog.random()?.let { open(activity, it) }
                     ?: Toast.makeText(activity, R.string.random_empty, Toast.LENGTH_SHORT).show()
-                MenuCard.Kind.REFRESH, MenuCard.Kind.QUERY, MenuCard.Kind.UPDATE -> Unit // los maneja su propia pantalla
+                MenuCard.Kind.REFRESH, MenuCard.Kind.QUERY, MenuCard.Kind.UPDATE, MenuCard.Kind.HOME -> Unit // los maneja su propia pantalla
                 MenuCard.Kind.LIBRARY, MenuCard.Kind.GENRE -> {
                     val url = item.url
                     if (url.isNullOrBlank()) {

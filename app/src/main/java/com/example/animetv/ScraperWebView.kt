@@ -82,6 +82,7 @@ class ScraperWebView(context: Context) {
         val catalog = pollList(SiteConfig.JS_CATALOG, timeoutMs = 25_000) { parseAnimeList(it) }
         val map = parseSiteMap(evalObject(SiteConfig.JS_DISCOVER))
         Log.d(TAG, "Inicio: ${catalog.size} animes, biblioteca=${map.libraryUrl}, géneros=${map.genres.size}, búsqueda=${map.searchAction}")
+        if (catalog.isNotEmpty()) originOfPage()?.let { Store.origin = it }
         return Home(catalog.filterNot { SiteConfig.isHidden(it) }, map)
     }
 
@@ -125,7 +126,9 @@ class ScraperWebView(context: Context) {
             delay(1_500)
         }
         val o = obj ?: JSONObject()
-        val episodes = cleanEpisodes(animeUrl, o.optJSONArray("episodes")?.let { parseEpisodes(it) }.orEmpty())
+        val first = o.optJSONArray("episodes")?.let { parseEpisodes(it) }.orEmpty()
+        val more = if (obj == null) emptyList() else fetchMoreEpisodes()
+        val episodes = cleanEpisodes(animeUrl, (first + more).distinctBy { it.url })
         Log.d(TAG, "Ficha: ${episodes.size} episodios")
         return AnimeDetails(
             title = o.str("title"),
@@ -135,6 +138,70 @@ class ScraperWebView(context: Context) {
             genres = o.optJSONArray("genres")?.strings().orEmpty(),
             episodes = episodes
         )
+    }
+
+    // ------------------------------------------------ Lecturas en segundo plano
+
+    /** Dirección del sitio tras las redirecciones, p. ej. "https://sitio.com". */
+    private fun originOfPage(): String? {
+        val uri = Uri.parse(view.url ?: return null)
+        val host = uri.host ?: return null
+        return if (uri.scheme == "https" || uri.scheme == "http") "${uri.scheme}://$host" else null
+    }
+
+    /**
+     * Cambia la página por una vacía con el mismo origen: el sitio deja de consumir
+     * CPU, pero se pueden seguir descargando listados y sinopsis con fetch.
+     */
+    suspend fun park(origin: String) {
+        val done = withContext(Dispatchers.Main) {
+            val d = CompletableDeferred<Unit>()
+            view.stopLoading()
+            pageFinished = d
+            pageFailed = false
+            view.loadDataWithBaseURL("$origin/", "<html><body></body></html>", "text/html", "utf-8", "$origin/")
+            d
+        }
+        withTimeoutOrNull(5_000) { done.await() }
+    }
+
+    /** Descarga varios listados a la vez. Las claves sin resultado no aparecen. */
+    suspend fun fetchLists(lists: Map<String, String>): Map<String, List<Anime>> {
+        val token = nextToken()
+        eval(SiteConfig.jsFetchLists(token, lists))
+        val raw = collect(token, 40_000) ?: return emptyMap()
+        val o = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        return lists.keys.associateWith { key ->
+            o.optJSONArray(key)?.let { parseAnimeList(it) }.orEmpty().filterNot { SiteConfig.isHidden(it) }
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    /** Sinopsis y géneros de un anime; null si no se pudo leer. */
+    suspend fun fetchSynopsis(url: String): Pair<String, List<String>>? {
+        val token = nextToken()
+        eval(SiteConfig.jsFetchSynopsis(token, url))
+        val o = collect(token, 12_000)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        return o.str("synopsis") to o.optJSONArray("genres")?.strings().orEmpty()
+    }
+
+    private suspend fun fetchMoreEpisodes(): List<Episode> {
+        val token = nextToken()
+        val pages = eval(SiteConfig.jsFetchEpisodePages(token)).toIntOrNull() ?: 0
+        if (pages == 0) return emptyList()
+        val raw = collect(token, 25_000) ?: return emptyList()
+        return runCatching { JSONArray(raw) }.getOrNull()?.let { parseEpisodes(it) }.orEmpty()
+    }
+
+    private var tokens = 0
+    private fun nextToken() = "t${++tokens}"
+
+    private suspend fun collect(token: String, timeoutMs: Long): String? = withTimeoutOrNull(timeoutMs) {
+        var raw = eval(SiteConfig.jsCollect(token))
+        while (raw == "null") {
+            delay(200)
+            raw = eval(SiteConfig.jsCollect(token))
+        }
+        raw
     }
 
     /** Detiene el sitio dejando una página en blanco. */
@@ -155,7 +222,17 @@ class ScraperWebView(context: Context) {
         val title = o.str("title")
         val link = o.str("url")
         if (title.isBlank() || link.isBlank()) null
-        else Anime(title, link, SiteConfig.posterOf(o.str("image")), o.str("section").ifBlank { "Recientes" })
+        else Anime(
+            title = title,
+            url = link,
+            image = SiteConfig.posterOf(o.str("image")),
+            section = o.str("section").ifBlank { "Recientes" },
+            rating = o.str("rating"),
+            year = o.str("year"),
+            status = o.str("status"),
+            type = o.str("type"),
+            genres = o.optJSONArray("genres")?.strings().orEmpty()
+        )
     }
 
     private fun parseEpisodes(arr: JSONArray): List<Episode> = arr.objects().mapNotNull { o ->
@@ -163,7 +240,7 @@ class ScraperWebView(context: Context) {
         if (link.isBlank()) return@mapNotNull null
         val n = SiteConfig.episodeNumber(link)
         Episode(
-            title = o.str("title").ifBlank { "Episodio ${n ?: "?"}" },
+            title = o.str("title").replace(EPISODE_TAG_RE, "").ifBlank { "Episodio ${n ?: "?"}" },
             url = link,
             image = o.str("image"),
             number = n
@@ -291,6 +368,7 @@ class ScraperWebView(context: Context) {
 
     companion object {
         private const val TAG = "Scraper"
+        private val EPISODE_TAG_RE = Regex("""^E\d+\s+(?=Episodio)""") // "E1 Episodio 1"
         private const val MAX_EMPTY_PAGES = 5
 
         private fun hostOf(url: String): String =

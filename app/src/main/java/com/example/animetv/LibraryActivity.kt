@@ -31,6 +31,7 @@ class LibraryActivity : ScraperHostActivity(R.layout.activity_main) {
 
         /** "URL" interna: muestra el historial guardado en la TV en vez de una página del sitio. */
         const val URL_HISTORY = "animetv:history"
+        const val URL_FAVORITES = "animetv:favorites"
 
         fun intent(context: Context, title: String, url: String): Intent =
             Intent(context, LibraryActivity::class.java)
@@ -50,12 +51,13 @@ class LibraryFragment : VerticalGridSupportFragment() {
     private val pageUrl get() = requireActivity().intent.getStringExtra(LibraryActivity.EXTRA_URL).orEmpty()
     private val baseTitle
         get() = requireActivity().intent.getStringExtra(LibraryActivity.EXTRA_TITLE) ?: getString(R.string.menu_library)
-    private val isHistory get() = pageUrl == LibraryActivity.URL_HISTORY
+    /** Historial y Mi lista salen de la TV, no del sitio. */
+    private val isLocal get() = pageUrl == LibraryActivity.URL_HISTORY || pageUrl == LibraryActivity.URL_FAVORITES
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = baseTitle
-        gridPresenter = VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_SMALL).apply { numberOfColumns = 6 }
+        gridPresenter = VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_SMALL).apply { numberOfColumns = 5 }
         adapter = gridAdapter
 
         onItemViewClickedListener = OnItemViewClickedListener { _, item, _, _ ->
@@ -70,25 +72,26 @@ class LibraryFragment : VerticalGridSupportFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (!isHistory && gridAdapter.size() == 0) loadFirst()
+        if (!isLocal && gridAdapter.size() == 0) loadFirst()
     }
 
     override fun onResume() {
         super.onResume()
-        if (isHistory) showHistory()
+        if (isLocal) showLocal()
     }
 
-    private fun showHistory() {
+    private fun showLocal() {
         exhausted = true
-        val items = Store.history().map { ContinueItem(it) }
+        val history = pageUrl == LibraryActivity.URL_HISTORY
+        val items: List<Any> = if (history) Store.history().map { ContinueItem(it) } else Store.favorites()
         gridAdapter.setItems(items, CardDiff)
         updateTitle()
-        if (items.isEmpty()) scraperHost.showStatus(getString(R.string.history_empty), spinner = false)
+        if (items.isEmpty()) scraperHost.showStatus(getString(if (history) R.string.history_empty else R.string.favorites_empty), spinner = false)
         else scraperHost.hideStatus()
     }
 
     private fun onLongClick(item: Any) =
-        Nav.showMenu(requireActivity(), item) { if (isHistory) showHistory() }
+        Nav.showMenu(requireActivity(), item) { if (isLocal) showLocal() }
 
     private fun updateTitle() {
         title = if (gridAdapter.size() == 0) baseTitle else getString(R.string.title_count, baseTitle, gridAdapter.size())

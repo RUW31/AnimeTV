@@ -16,7 +16,11 @@ AnimeTV/
     │   ├── SiteConfig.kt          ← URL, selectores y JavaScript inyectado (lo único que ajustas)
     │   ├── ScraperWebView.kt      ← WebView oculto que lee catálogo, biblioteca, búsqueda y fichas
     │   ├── ScraperHostActivity.kt ← base: WebView oculto, fondo difuminado y overlay de carga
-    │   ├── MainActivity.kt        ← Inicio: Continuar viendo, Favoritos, Explorar, episodios nuevos, secciones, Géneros
+    │   ├── MainActivity.kt        ← Inicio: datos, foco y navegación con el control
+    │   ├── HomeHero.kt            ← Parte superior: destacado o datos de la tarjeta enfocada
+    │   ├── HomeRowsAdapter.kt / HomeCards.kt ← Filas horizontales y tarjetas
+    │   ├── HomeRail.kt            ← Menú lateral
+    │   ├── HomeFeed.kt            ← Qué filas se muestran, recomendaciones y destacados
     │   ├── LibraryActivity.kt     ← Biblioteca / géneros / historial en cuadrícula con carga infinita
     │   ├── SearchActivity.kt      ← Búsqueda con teclado o voz
     │   ├── DetailsActivity.kt     ← Ficha: sinopsis, géneros, botones y episodios
@@ -35,6 +39,9 @@ AnimeTV/
 1. **Inicio** – Carga `SiteConfig.BASE_URL` en el WebView oculto e inyecta `JS_CATALOG`
    (tarjetas agrupadas por sección) y `JS_DISCOVER` (detecta biblioteca, buscador y
    géneros en el menú del sitio).
+   Luego descarga en segundo plano los listados de `SiteConfig.homeLists` (mejor valorados,
+   en emisión, géneros, películas y OVAs) y los guarda 8 horas. "Te podría interesar" se calcula
+   en la TV con los géneros de tu historial y de Mi lista.
 2. **Biblioteca / Géneros** – Cuadrícula que va pidiendo la página siguiente
    (`JS_NEXT_PAGE`) o pulsa "Cargar más" (`JS_LOAD_MORE`) al llegar al final.
 3. **Búsqueda** – Usa el formulario de búsqueda detectado (o `SEARCH_URL`) y también
@@ -89,7 +96,7 @@ descargarlo sin iniciar sesión.
 3. En Downloader escribe:
    `https://github.com/<usuario>/<repo>/releases/latest/download/app-debug.apk`
 4. Pulsa **Instalar**. Las siguientes versiones se instalan desde la propia app
-   (aviso al abrirla o **Explorar › Actualizar app**). También puedes repetir el paso 3: el APK siempre se firma
+   (aviso al abrirla o menú lateral › **Actualizar app**). También puedes repetir el paso 3: el APK siempre se firma
    con `app/debug.keystore`, así que se instala encima de la versión anterior.
 
 ## Ajustar el scraper al sitio (importante)

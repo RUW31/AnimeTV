@@ -20,7 +20,7 @@
     <color name="brand_light">#FF7F7A</color>
     <color name="text_soft">#D3D6DE</color>
     <color name="star">#FFC857</color>
-    <integer-array name="genre_tints">
+    <array name="genre_tints">
         <item>#7A2E3A</item>
         <item>#2F4A6B</item>
         <item>#3C5A46</item>
@@ -28,5 +28,5 @@
         <item>#51407A</item>
         <item>#2B5C66</item>
         <item>#74395F</item>
-    </integer-array>
+    </array>
 </resources>

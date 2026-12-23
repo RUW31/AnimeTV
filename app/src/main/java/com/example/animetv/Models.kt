@@ -13,7 +13,12 @@ data class Anime(
     override val title: String,
     val url: String,
     override val image: String,
-    val section: String = ""
+    val section: String = "",
+    val rating: String = "",
+    val year: String = "",
+    val status: String = "",
+    val type: String = "",
+    val genres: List<String> = emptyList()
 ) : CardItem {
     val isEpisode: Boolean get() = SiteConfig.isEpisodeUrl(url)
     override val subtitle: String?
@@ -56,7 +61,7 @@ data class ListPage(val items: List<Anime>, val nextUrl: String?)
 
 /** Tarjetas de menú: Biblioteca, Buscar, Historial, géneros, búsquedas recientes... */
 data class MenuCard(val kind: Kind, val label: String, @DrawableRes val icon: Int, val url: String? = null) {
-    enum class Kind { LIBRARY, SEARCH, GENRE, HISTORY, RANDOM, REFRESH, QUERY, UPDATE }
+    enum class Kind { LIBRARY, SEARCH, GENRE, HISTORY, RANDOM, REFRESH, QUERY, UPDATE, HOME, FAVORITES }
 }
 
 /** Tarjeta de la fila "Continuar viendo". */

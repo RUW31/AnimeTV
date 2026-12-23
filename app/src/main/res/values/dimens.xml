@@ -16,4 +16,23 @@
     <!-- Póster en la ficha -->
     <dimen name="poster_width">200dp</dimen>
     <dimen name="poster_height">290dp</dimen>
+
+    <!-- Inicio. El borde seguro de un televisor es ~48dp a los lados y ~27dp arriba. -->
+    <dimen name="rail_width">68dp</dimen>
+    <dimen name="rail_width_open">240dp</dimen>
+    <dimen name="home_content_start">88dp</dimen>
+    <!-- home_content_start menos el hueco del marco de foco -->
+    <dimen name="home_grid_padding">83dp</dimen>
+    <dimen name="hero_image_height">372dp</dimen>
+    <dimen name="hero_dot">6dp</dimen>
+    <!-- Dónde empiezan las filas cuando tienen el foco, y cuánto bajan cuando manda el destacado -->
+    <dimen name="home_rows_top">208dp</dimen>
+    <dimen name="home_hero_extra">102dp</dimen>
+    <dimen name="home_card_gap">5dp</dimen>
+    <dimen name="home_card_radius">8dp</dimen>
+    <dimen name="home_card_spacing">6dp</dimen>
+    <dimen name="home_row_spacing">18dp</dimen>
+    <dimen name="home_row_poster">196dp</dimen>
+    <dimen name="home_row_wide">145dp</dimen>
+    <dimen name="home_row_tile">94dp</dimen>
 </resources>

@@ -16,6 +16,10 @@ object Store {
     private const val KEY_PROGRESS = "progress"
     private const val KEY_SITEMAP = "sitemap"
     private const val KEY_CATALOG = "catalog"
+    private const val KEY_LISTS = "home_lists"
+    private const val KEY_LISTS_AT = "home_lists_at"
+    private const val KEY_GENRES = "anime_genres"
+    private const val KEY_ORIGIN = "origin"
     private const val KEY_HIDDEN = "hidden"
     private const val KEY_SEARCHES = "searches"
     private const val KEY_UPDATE_ASKED = "update_asked"
@@ -153,6 +157,45 @@ object Store {
         return if (catalog.isEmpty() || map == null) null else Home(catalog, map)
     }
 
+    /** Dirección real del sitio (puede redirigir a otro dominio). */
+    var origin: String
+        get() = prefs.getString(KEY_ORIGIN, null) ?: SiteConfig.BASE_URL.trimEnd('/')
+        set(value) = prefs.edit().putString(KEY_ORIGIN, value).apply()
+
+    /** Listados de Inicio: mejor valorados, en emisión, géneros, películas... */
+    fun saveHomeLists(lists: Map<String, List<Anime>>) {
+        val json = JSONObject()
+        lists.forEach { (key, items) -> json.put(key, JSONArray(items.map { it.toJson() })) }
+        prefs.edit().putString(KEY_LISTS, json.toString()).putLong(KEY_LISTS_AT, System.currentTimeMillis()).apply()
+    }
+
+    fun homeLists(): Map<String, List<Anime>> = try {
+        val json = JSONObject(prefs.getString(KEY_LISTS, "{}") ?: "{}")
+        json.keys().asSequence().associateWith { key ->
+            json.optJSONArray(key)?.objects().orEmpty().map { it.toAnime() }.filter { it.url.isNotBlank() }
+        }
+    } catch (e: JSONException) {
+        emptyMap()
+    }
+
+    val homeListsAge: Long get() = System.currentTimeMillis() - prefs.getLong(KEY_LISTS_AT, 0L)
+
+    /** Géneros de los animes cuya ficha se abrió: sirven para recomendar. */
+    fun saveGenres(animeUrl: String, genres: List<String>) {
+        if (animeUrl.isBlank() || genres.isEmpty()) return
+        prefs.edit().putString(KEY_GENRES, genresJson().put(SiteConfig.urlKey(animeUrl), JSONArray(genres)).toString()).apply()
+    }
+
+    fun savedGenres(): Map<String, List<String>> = genresJson().let { json ->
+        json.keys().asSequence().associateWith { json.optJSONArray(it)?.strings().orEmpty() }
+    }
+
+    private fun genresJson(): JSONObject = try {
+        JSONObject(prefs.getString(KEY_GENRES, "{}") ?: "{}")
+    } catch (e: JSONException) {
+        JSONObject()
+    }
+
     // ------------------------------------------------- Búsquedas recientes
 
     fun recentSearches(): List<String> = readArray(KEY_SEARCHES).strings()
@@ -193,9 +236,12 @@ object Store {
 
 private fun Anime.toJson(): JSONObject =
     JSONObject().put("title", title).put("url", url).put("image", image).put("section", section)
+        .put("rating", rating).put("year", year).put("status", status).put("type", type)
+        .put("genres", JSONArray(genres))
 
 private fun JSONObject.toAnime(): Anime =
-    Anime(str("title"), str("url"), SiteConfig.posterOf(str("image")), str("section"))
+    Anime(str("title"), str("url"), SiteConfig.posterOf(str("image")), str("section"),
+        str("rating"), str("year"), str("status"), str("type"), optJSONArray("genres")?.strings().orEmpty())
 
 private fun WatchProgress.toJson(): JSONObject = JSONObject()
     .put("ep", episodeUrl)

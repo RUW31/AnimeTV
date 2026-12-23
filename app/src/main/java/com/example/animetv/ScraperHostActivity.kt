@@ -71,8 +71,15 @@ abstract class ScraperHostActivity(@LayoutRes private val layoutRes: Int) : Frag
         val button = retryButton ?: return
         val hadFocus = button.isFocused
         button.isVisible = false
-        if (hadFocus) findViewById<View>(R.id.fragment_container)?.requestFocus()
+        if (hadFocus) restoreFocus()
     }
+
+    /** A dónde va el foco cuando desaparece "Reintentar". */
+    protected open fun restoreFocus() {
+        findViewById<View>(R.id.fragment_container)?.requestFocus()
+    }
+
+    protected val isStatusVisible: Boolean get() = loadingOverlay.isVisible
 
     fun hideStatus() {
         hideRetry()

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- La imagen deja 5dp alrededor para el marco de foco. -->
+    <FrameLayout
+        android:id="@+id/card_frame"
+        android:layout_width="176dp"
+        android:layout_height="84dp"
+        android:layout_margin="@dimen/home_card_gap"
+        android:background="@drawable/bg_home_card">
+
+        <TextView
+            android:id="@+id/card_title"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:ellipsize="end"
+            android:fontFamily="@font/archivo_label"
+            android:gravity="bottom|start"
+            android:maxLines="2"
+            android:padding="12dp"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp" />
+    </FrameLayout>
+
+    <View
+        android:id="@+id/card_ring"
+        android:layout_width="186dp"
+        android:layout_height="94dp"
+        android:alpha="0"
+        android:background="@drawable/bg_focus_ring" />
+</merge>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical"
+    android:paddingBottom="@dimen/home_row_spacing">
+
+    <TextView
+        android:id="@+id/row_title"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/archivo_label"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingStart="@dimen/home_content_start"
+        android:paddingEnd="48dp"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp" />
+
+    <androidx.leanback.widget.HorizontalGridView
+        android:id="@+id/row_grid"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:paddingStart="@dimen/home_grid_padding"
+        android:paddingEnd="48dp" />
+</LinearLayout>

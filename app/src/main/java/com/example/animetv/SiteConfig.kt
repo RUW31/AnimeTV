@@ -1,5 +1,6 @@
 package com.example.animetv
 
+import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
 
@@ -75,6 +76,57 @@ object SiteConfig {
         return "$cdn/covers/${shot.ifEmpty { backdrop }}.$ext"
     }
 
+    private val COVER_REGEX = Regex("""^(https?://[^/]+)/covers/(\d+)\.(\w+)$""", RegexOption.IGNORE_CASE)
+
+    /** Imagen panorámica del anime a partir de su portada. Vacío si no se puede saber (no todos la tienen). */
+    fun bannerOf(cover: String): String =
+        COVER_REGEX.find(cover)?.destructured?.let { (cdn, id, ext) -> "$cdn/backdrops/$id.$ext" }.orEmpty()
+
+    /** Un género que se muestra como fila en Inicio o como tarjeta en "Explorar géneros". */
+    class HomeGenre(val slug: String, val name: String, val hasRow: Boolean)
+
+    val HOME_GENRES = listOf(
+        HomeGenre("accion", "Acción", true),
+        HomeGenre("aventura", "Aventura", true),
+        HomeGenre("romance", "Romance", true),
+        HomeGenre("ciencia-ficcion", "Ciencia ficción", true),
+        HomeGenre("comedia", "Comedia", true),
+        HomeGenre("fantasia", "Fantasía", true),
+        HomeGenre("misterio", "Misterio", true),
+        HomeGenre("deportes", "Deportes", true),
+        HomeGenre("drama", "Drama", false),
+        HomeGenre("isekai", "Isekai", false),
+        HomeGenre("terror", "Terror", false),
+        HomeGenre("sobrenatural", "Sobrenatural", false),
+        HomeGenre("escolares", "Escolares", false),
+        HomeGenre("mecha", "Mecha", false),
+        HomeGenre("musica", "Música", false),
+        HomeGenre("psicologico", "Psicológico", false),
+        HomeGenre("samurai", "Samuráis", false),
+        HomeGenre("recuentos-de-la-vida", "Vida diaria", false)
+    )
+
+    fun genreUrl(origin: String, slug: String): String = "$origin/genero/$slug"
+    fun moviesUrl(origin: String): String = "$origin/directorio?type=Pel%C3%ADcula&sort=rating"
+    fun ovasUrl(origin: String): String = "$origin/directorio?type=OVA&sort=rating"
+
+    /** Listados de Inicio. [page] cambia cada día para que las filas de géneros no sean siempre iguales. */
+    fun homeLists(origin: String, page: Int): Map<String, String> = buildMap {
+        put(LIST_TOP, "$origin/directorio?sort=rating")
+        put(LIST_AIRING, "$origin/directorio?status=airing&sort=rating")
+        put(LIST_MOVIES, moviesUrl(origin))
+        put(LIST_OVAS, ovasUrl(origin))
+        HOME_GENRES.filter { it.hasRow }.forEach {
+            put(LIST_GENRE + it.slug, "$origin/directorio?genre=${it.slug}&type=TV+Anime&sort=rating&page=$page")
+        }
+    }
+
+    const val LIST_TOP = "top"
+    const val LIST_AIRING = "airing"
+    const val LIST_MOVIES = "movies"
+    const val LIST_OVAS = "ovas"
+    const val LIST_GENRE = "genre:"
+
     /** Oculta el contenido para adultos (18+) que el catálogo del sitio mezcla con el resto. */
     private const val HIDE_ADULT = true
     private val ADULT_IMAGE_HOSTS = listOf("hentaila")
@@ -108,41 +160,161 @@ object SiteConfig {
     // serializado como JSON.
     // ---------------------------------------------------------------------
 
-    /** Tarjetas de anime: [{title, url, image, section}]. Sirve para portada, biblioteca y búsqueda. */
+    /**
+     * Función JS `cards(doc)`: lee las tarjetas de anime de un documento, sea la página abierta
+     * o una descargada con fetch. Devuelve [{title, url, image, section, rating, year, status, type, genres}].
+     */
+    private val JS_CARDS: String = """
+          function abs(u) { try { return u ? new URL(u, location.href).href : ''; } catch (e) { return ''; } }
+          function clean(t) { return (t || '').replace(/\s+/g, ' ').trim(); }
+          function info(n, a) {
+            var box = n.closest('article') || a.closest('article') || n;
+            var all = clean(box.textContent);
+            var m = box.querySelector('[class*="meta"]');
+            var meta = m ? clean(m.textContent) : '';
+            var r = all.match(/[★⭐]\s*(\d+(?:\.\d+)?)/);
+            var y = meta.match(/\b(?:19|20)\d{2}\b/);
+            var ty = box.querySelector('[class*="card-type"]');
+            var g = [];
+            box.querySelectorAll('[class*="genres"] a, [class*="genres"] span').forEach(function (e) {
+              var t = clean(e.textContent);
+              if (t && t.length < 25 && g.indexOf(t) < 0) g.push(t);
+            });
+            return {
+              rating: r && parseFloat(r[1]) > 0 ? r[1] : '', year: y ? y[0] : '',
+              status: /airing|en emisi/i.test(meta) ? 'En emisión' : (/finish|finaliz/i.test(meta) ? 'Finalizado' : ''),
+              type: ty ? clean(ty.textContent) : '', genres: g.slice(0, 5)
+            };
+          }
+          function cards(doc) {
+            var sel = '__CARD_SELECTOR__';
+            var nodes = doc.querySelectorAll(sel || 'a[href]');
+            var out = [], seen = {};
+            for (var i = 0; i < nodes.length; i++) {
+              var n = nodes[i];
+              var a = n.tagName === 'A' ? n : n.querySelector('a[href]');
+              if (!a) continue;
+              var img = n.querySelector('img') || a.querySelector('img');
+              if (!img) continue;
+              var href = abs(a.getAttribute('href'));
+              if (!href || seen[href]) continue;
+              var u = new URL(href);
+              if (u.host !== location.host || u.pathname === '/') continue;
+              var src = img.getAttribute('data-src') || img.getAttribute('data-lazy-src') ||
+                        img.getAttribute('data-original') || img.getAttribute('src') || '';
+              if (src.indexOf('data:') === 0) src = '';
+              var title = clean(a.getAttribute('title') || img.getAttribute('alt') || a.textContent);
+              if (title.length < 2) continue;
+              var box = a.closest('section') || a.closest('[class*="section"]') || a.closest('[class*="row"]');
+              var h = box ? box.querySelector('h1, h2, h3') : null;
+              seen[href] = 1;
+              var c = info(n, a);
+              c.title = title.slice(0, 120);
+              c.url = href;
+              c.image = abs(src);
+              c.section = h ? clean(h.textContent).slice(0, 60) : 'Recientes';
+              out.push(c);
+            }
+            return out;
+          }
+    """.replace("__CARD_SELECTOR__", CARD_SELECTOR)
+
+    /** Tarjetas de la página abierta. Sirve para portada, biblioteca y búsqueda. */
     val JS_CATALOG: String = """
         (function () {
           if (document.body) window.scrollTo(0, document.body.scrollHeight);
-          function abs(u) { try { return u ? new URL(u, location.href).href : ''; } catch (e) { return ''; } }
-          var sel = '__CARD_SELECTOR__';
-          var nodes = document.querySelectorAll(sel || 'a[href]');
-          var out = [], seen = {};
-          for (var i = 0; i < nodes.length; i++) {
-            var n = nodes[i];
-            var a = n.tagName === 'A' ? n : n.querySelector('a[href]');
-            if (!a) continue;
-            var img = n.querySelector('img') || a.querySelector('img');
-            if (!img) continue;
-            var href = a.href;
-            if (!href || seen[href] || a.host !== location.host || a.pathname === '/') continue;
-            var src = img.getAttribute('data-src') || img.getAttribute('data-lazy-src') ||
-                      img.getAttribute('data-original') || img.getAttribute('src') || '';
-            if (src.indexOf('data:') === 0) src = '';
-            var title = (a.getAttribute('title') || img.getAttribute('alt') || a.textContent || '')
-                          .replace(/\s+/g, ' ').trim();
-            if (title.length < 2) continue;
-            var box = a.closest('section') || a.closest('[class*="section"]') || a.closest('[class*="row"]');
-            var h = box ? box.querySelector('h1, h2, h3') : null;
-            seen[href] = 1;
-            out.push({
-              title: title.slice(0, 120),
-              url: href,
-              image: abs(src),
-              section: h ? h.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) : 'Recientes'
-            });
-          }
-          return out;
+          $JS_CARDS
+          return cards(document);
         })();
-    """.trimIndent().replace("__CARD_SELECTOR__", CARD_SELECTOR)
+    """
+
+    // -------------------------------------------------- Lecturas en segundo plano
+    // evaluateJavascript no espera promesas: el resultado se deja en window.__animetv[token]
+    // y la app lo recoge cuando está listo (ver ScraperWebView.collect).
+
+    /** Descarga varios listados del sitio sin abrirlos. Resultado: {clave: [tarjetas]}. */
+    fun jsFetchLists(token: String, lists: Map<String, String>): String = """
+        (function () {
+          $JS_CARDS
+          var req = ${JSONObject(lists)}, keys = Object.keys(req), out = {}, left = keys.length;
+          var box = window.__animetv = window.__animetv || {};
+          function done() { if (--left <= 0) box['$token'] = out; }
+          var next = 0;
+          function run() {
+            if (next >= keys.length) return;
+            var k = keys[next++];
+            fetch(req[k], { credentials: 'same-origin' })
+              .then(function (r) { return r.ok ? r.text() : ''; })
+              .then(function (t) { out[k] = t ? cards(new DOMParser().parseFromString(t, 'text/html')) : []; })
+              .catch(function () { out[k] = []; })
+              .then(function () { done(); run(); });
+          }
+          for (var i = 0; i < 4; i++) run();
+          return 'ok';
+        })();
+    """
+
+    /** Sinopsis y géneros de una ficha, sin abrirla. */
+    fun jsFetchSynopsis(token: String, url: String): String = """
+        (function () {
+          var box = window.__animetv = window.__animetv || {};
+          function clean(t) { return (t || '').replace(/\s+/g, ' ').trim(); }
+          fetch(${JSONObject.quote(url)}, { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.text() : ''; })
+            .then(function (t) {
+              var d = new DOMParser().parseFromString(t, 'text/html');
+              var p = d.querySelector('[class*="synopsis" i], [class*="sinopsis" i], [itemprop="description"]');
+              var g = [];
+              d.querySelectorAll('[class*="genres" i] a').forEach(function (a) {
+                var x = clean(a.textContent);
+                if (x && x.length < 25 && g.indexOf(x) < 0) g.push(x);
+              });
+              box['$token'] = { synopsis: p ? clean(p.textContent) : '', genres: g.slice(0, 5) };
+            })
+            .catch(function () { box['$token'] = { synopsis: '', genres: [] }; });
+          return 'ok';
+        })();
+    """
+
+    /**
+     * Las series largas traen los episodios por tandas de 50 (selector "1 - 50", "51 - 100"...).
+     * Descarga las tandas que faltan. Resultado: [{title, url, image}].
+     */
+    fun jsFetchEpisodePages(token: String): String = """
+        (function () {
+          var box = window.__animetv = window.__animetv || {};
+          var sel = document.querySelector('select[data-episode-range]');
+          var holder = document.querySelector('[data-anime-slug]');
+          if (!sel || !holder || sel.options.length < 2) return 0;
+          var pages = [];
+          for (var i = 0; i < sel.options.length; i++) if (!sel.options[i].defaultSelected) pages.push(sel.options[i].value);
+          if (!pages.length) return 0;
+          var base = '/anime/' + encodeURIComponent(holder.getAttribute('data-anime-slug')) + '/episodes/';
+          var out = [], left = pages.length, next = 0;
+          function run() {
+            if (next >= pages.length) return;
+            fetch(base + pages[next++], { headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+              .then(function (r) { return r.ok ? r.text() : ''; })
+              .then(function (t) {
+                new DOMParser().parseFromString(t, 'text/html').querySelectorAll('a[href*="/episodio/"]').forEach(function (a) {
+                  var img = a.querySelector('img');
+                  out.push({
+                    title: (a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+                    url: new URL(a.getAttribute('href'), location.href).href,
+                    image: img ? (img.getAttribute('src') || '') : ''
+                  });
+                });
+              })
+              .catch(function () {})
+              .then(function () { if (--left <= 0) box['$token'] = out; run(); });
+          }
+          for (var k = 0; k < 4; k++) run();
+          return pages.length;
+        })();
+    """
+
+    fun jsCollect(token: String): String =
+        "(function () { var b = window.__animetv; return b && b['$token'] !== undefined ? b['$token'] : null; })();"
 
     /** Detecta en el menú del sitio: enlace a la biblioteca, formulario de búsqueda y géneros. */
     val JS_DISCOVER: String = """

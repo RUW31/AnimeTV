@@ -74,5 +74,13 @@
             android:shadowRadius="6"
             android:textColor="@color/text_primary"
             android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/loading_retry"
+            style="@style/PanelButton"
+            android:layout_marginTop="20dp"
+            android:drawableStart="@drawable/ic_reload"
+            android:text="@string/retry"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

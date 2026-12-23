@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -45,6 +46,9 @@ class ScraperWebView(context: Context) {
     @Volatile private var currentPage = ""
     @Volatile private var currentHost = ""
     private var pageFinished = CompletableDeferred<Unit>()
+
+    /** La página no cargó (sin internet, sitio caído): no tiene sentido seguir esperando. */
+    @Volatile private var pageFailed = false
 
     init {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG) // chrome://inspect en debug
@@ -103,6 +107,10 @@ class ScraperWebView(context: Context) {
         var obj: JSONObject? = null
         val deadline = SystemClock.elapsedRealtime() + 20_000
         while (SystemClock.elapsedRealtime() < deadline) {
+            if (pageFailed) {
+                obj = null // sería la página de error de Chromium
+                break
+            }
             obj = evalObject(SiteConfig.JS_DETAILS)
             if ((obj?.optJSONArray("episodes")?.length() ?: 0) > 0) break
             delay(1_500)
@@ -144,7 +152,7 @@ class ScraperWebView(context: Context) {
     private fun parseEpisodes(arr: JSONArray): List<Episode> = arr.objects().mapNotNull { o ->
         val link = o.str("url")
         if (link.isBlank()) return@mapNotNull null
-        val n = episodeNumber(link)
+        val n = SiteConfig.episodeNumber(link)
         Episode(
             title = o.str("title").ifBlank { "Episodio ${n ?: "?"}" },
             url = link,
@@ -168,13 +176,15 @@ class ScraperWebView(context: Context) {
             libraryUrl = SiteConfig.LIBRARY_URL.ifBlank { o?.str("library").orEmpty() }.ifBlank { null },
             searchAction = search?.str("action")?.ifBlank { null },
             searchParam = search?.str("param")?.ifBlank { null },
-            genres = o?.optJSONArray("genres")?.objects().orEmpty().mapNotNull { g ->
-                val name = g.str("name")
-                val url = g.str("url")
-                if (name.isBlank() || url.isBlank()) null else Genre(name, url)
-            }
+            genres = parseLinks(o, "genres"),
+            categories = parseLinks(o, "categories")
         )
     }
+
+    private fun parseLinks(o: JSONObject?, name: String): List<Genre> =
+        o?.optJSONArray(name)?.objects().orEmpty()
+            .map { Genre(it.str("name"), it.str("url")) }
+            .filter { it.name.isNotBlank() && it.url.isNotBlank() }
 
     private suspend fun nextPage(current: String): String? =
         evalArray(SiteConfig.JS_NEXT_PAGE)?.strings()
@@ -186,6 +196,7 @@ class ScraperWebView(context: Context) {
         val done = withContext(Dispatchers.Main) {
             val d = CompletableDeferred<Unit>()
             pageFinished = d
+            pageFailed = false
             currentPage = url
             currentHost = hostOf(url)
             view.loadUrl(url)
@@ -230,6 +241,7 @@ class ScraperWebView(context: Context) {
         while (SystemClock.elapsedRealtime() < deadline) {
             val list = evalArray(script)?.let(parse).orEmpty()
             if (list.isNotEmpty()) return list
+            if (pageFailed) break
             delay(1_500)
         }
         return emptyList()
@@ -239,6 +251,14 @@ class ScraperWebView(context: Context) {
 
         override fun onPageFinished(v: WebView, url: String?) {
             pageFinished.complete(Unit)
+        }
+
+        override fun onReceivedError(v: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) {
+                Log.w(TAG, "No cargó ${request.url}: ${error.description}")
+                pageFailed = true
+                pageFinished.complete(Unit)
+            }
         }
 
         // Bloquea dominios de publicidad conocidos (carga más rápido).
@@ -262,10 +282,6 @@ class ScraperWebView(context: Context) {
 
     companion object {
         private const val TAG = "Scraper"
-        private val LAST_NUMBER_RE = Regex("""(\d+)(?!.*\d)""")
-
-        private fun episodeNumber(url: String): Int? =
-            LAST_NUMBER_RE.find(url.trimEnd('/'))?.value?.toIntOrNull()
 
         private fun hostOf(url: String): String =
             Uri.parse(url).host?.removePrefix("www.").orEmpty()

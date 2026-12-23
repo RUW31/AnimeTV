@@ -13,6 +13,7 @@ import androidx.leanback.widget.Action
 import androidx.leanback.widget.ArrayObjectAdapter
 import androidx.leanback.widget.ClassPresenterSelector
 import androidx.leanback.widget.DetailsOverviewRow
+import androidx.leanback.widget.DiffCallback
 import androidx.leanback.widget.FullWidthDetailsOverviewRowPresenter
 import androidx.leanback.widget.HeaderItem
 import androidx.leanback.widget.ListRow
@@ -56,6 +57,7 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
     private val actionsAdapter = ArrayObjectAdapter()
     private val episodeAdapters = mutableListOf<ArrayObjectAdapter>()
     private var details: AnimeDetails? = null
+    private var newestFirst = false
     private val scraperHost get() = requireActivity() as DetailsActivity
     private val episodes: List<Episode> get() = details?.episodes.orEmpty()
 
@@ -95,9 +97,12 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
         // Al volver del reproductor: actualiza "Continuar" y las barras de progreso.
         if (details != null) {
             refreshActions()
-            episodeAdapters.forEach { it.notifyArrayItemRangeChanged(0, it.size()) }
+            refreshEpisodes()
         }
     }
+
+    private fun refreshEpisodes() =
+        episodeAdapters.forEach { it.notifyArrayItemRangeChanged(0, it.size()) }
 
     private fun load() {
         val host = scraperHost
@@ -106,6 +111,10 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val scraped = host.scraper.scrapeDetails(anime.url)
             host.scraper.stop()
+            if (scraped.title.isBlank() && scraped.episodes.isEmpty()) {
+                host.showError(getString(R.string.details_error)) { load() }
+                return@launch
+            }
             val d = scraped.copy(
                 title = anime.title.ifBlank { scraped.title },
                 poster = scraped.poster.ifBlank { anime.image },
@@ -143,17 +152,41 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
         rowsAdapter.add(row)
         refreshActions()
 
+        showEpisodeRows()
+        if (episodes.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.no_episodes_details, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showEpisodeRows() {
+        if (rowsAdapter.size() > 1) rowsAdapter.removeItems(1, rowsAdapter.size() - 1)
         episodeAdapters.clear()
-        episodes.chunked(EPISODES_PER_ROW).forEachIndexed { i, chunk ->
-            val adapter = ArrayObjectAdapter(EpisodePresenter()).apply { addAll(0, chunk) }
+        val ordered = if (newestFirst) episodes.reversed() else episodes
+        ordered.chunked(EPISODES_PER_ROW).forEachIndexed { i, chunk ->
+            val adapter = ArrayObjectAdapter(EpisodePresenter(onLongClick = { showEpisodeMenu(it) })).apply { addAll(0, chunk) }
             episodeAdapters += adapter
             val first = chunk.first().number ?: (i * EPISODES_PER_ROW + 1)
             val last = chunk.last().number ?: (i * EPISODES_PER_ROW + chunk.size)
             rowsAdapter.add(ListRow(HeaderItem(i + 1L, getString(R.string.row_episodes, first, last)), adapter))
         }
-        if (episodes.isEmpty()) {
-            Toast.makeText(requireContext(), R.string.no_episodes_details, Toast.LENGTH_LONG).show()
+    }
+
+    /** Menú al mantener pulsado OK sobre un episodio. */
+    private fun showEpisodeMenu(ep: Episode) {
+        val options = ArrayList<Pair<Int, () -> Unit>>()
+        if (Store.isWatched(ep.url)) options.add(R.string.mark_unwatched to { Store.markUnwatched(ep) })
+        else options.add(R.string.mark_watched to { Store.markWatched(anime, listOf(ep)) })
+        val index = episodes.indexOf(ep)
+        if (index > 0) {
+            options.add(R.string.mark_watched_until to { Store.markWatched(anime, episodes.take(index + 1)) })
         }
+        Nav.showOptions(requireActivity(), ep.title, options.map { (label, action) ->
+            label to {
+                action()
+                refreshActions()
+                refreshEpisodes()
+            }
+        })
     }
 
     // ------------------------------------------------------------- Botones
@@ -167,9 +200,14 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
             list.add(Action(ACTION_LATEST, getString(R.string.action_latest), episodes.last().label))
         }
         list.add(favoriteAction())
-        actionsAdapter.clear()
-        actionsAdapter.addAll(0, list)
+        if (episodes.size > 1) list.add(orderAction())
+        actionsAdapter.setItems(list, ActionDiff)
     }
+
+    private fun orderAction() = Action(
+        ACTION_ORDER,
+        getString(if (newestFirst) R.string.action_oldest_first else R.string.action_newest_first)
+    )
 
     private fun favoriteAction() = Action(
         ACTION_FAVORITE,
@@ -179,7 +217,7 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
     /** Qué episodio toca: el que quedó a medias, el siguiente al último visto, o el primero. */
     private fun playTarget(): Pair<Int, Long> {
         val last = Store.lastForAnime(anime.url) ?: return 0 to -1L
-        val i = episodes.indexOfFirst { it.url == last.episodeUrl }
+        val i = indexOfEpisode(last.episodeUrl)
         return when {
             i < 0 -> 0 to -1L
             !last.finished -> i to last.positionMs
@@ -193,13 +231,19 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
         val last = Store.lastForAnime(anime.url)
         val (i, start) = playTarget()
         val ep = episodes[i]
+        val lastIndex = last?.let { indexOfEpisode(it.episodeUrl) } ?: -1
         return when {
-            last == null || episodes.none { it.url == last.episodeUrl } -> getString(R.string.action_play) to ep.label
-            ep.url == last.episodeUrl && !last.finished ->
+            last == null || lastIndex < 0 -> getString(R.string.action_play) to ep.label
+            i == lastIndex && !last.finished ->
                 getString(R.string.action_continue) to (if (start > 0) "${ep.label} · ${formatTime(start)}" else ep.label)
-            ep.url == last.episodeUrl -> getString(R.string.action_rewatch) to ep.label
+            i == lastIndex -> getString(R.string.action_rewatch) to ep.label
             else -> getString(R.string.action_next) to ep.label
         }
+    }
+
+    private fun indexOfEpisode(url: String): Int {
+        val key = SiteConfig.urlKey(url)
+        return episodes.indexOfFirst { SiteConfig.urlKey(it.url) == key }
     }
 
     private fun onAction(action: Action) {
@@ -209,10 +253,14 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
                 play(i, start)
             }
             ACTION_LATEST -> play(episodes.lastIndex, 0L)
+            ACTION_ORDER -> {
+                newestFirst = !newestFirst
+                refreshActions()
+                showEpisodeRows()
+            }
             ACTION_FAVORITE -> {
                 val added = Store.toggleFavorite(anime)
-                val index = actionsAdapter.indexOf(action)
-                if (index >= 0) actionsAdapter.replace(index, favoriteAction())
+                refreshActions()
                 Toast.makeText(
                     requireContext(),
                     if (added) R.string.fav_added else R.string.fav_removed,
@@ -233,8 +281,17 @@ class AnimeDetailsFragment : DetailsSupportFragment() {
         private const val ACTION_PLAY = 1L
         private const val ACTION_LATEST = 2L
         private const val ACTION_FAVORITE = 3L
+        private const val ACTION_ORDER = 4L
         private const val EPISODES_PER_ROW = 50
     }
+}
+
+/** Actualiza los textos de los botones sin que se pierda el foco. */
+private object ActionDiff : DiffCallback<Action>() {
+    override fun areItemsTheSame(oldItem: Action, newItem: Action): Boolean = oldItem.id == newItem.id
+
+    override fun areContentsTheSame(oldItem: Action, newItem: Action): Boolean =
+        oldItem.label1 == newItem.label1 && oldItem.label2 == newItem.label2
 }
 
 /** Título, géneros y sinopsis en la ficha. */

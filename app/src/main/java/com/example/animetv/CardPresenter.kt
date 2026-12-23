@@ -12,8 +12,8 @@ import androidx.leanback.widget.ImageCardView
 import androidx.leanback.widget.Presenter
 import com.bumptech.glide.Glide
 
-/** Póster de anime. La franja inferior se pinta del color de la marca al enfocarla. */
-class CardPresenter : Presenter() {
+/** Póster de anime. Mantener OK abre un menú ([onLongClick]). La franja inferior se pinta del color de la marca al enfocarla. */
+class CardPresenter(private val onLongClick: ((Any) -> Unit)? = null) : Presenter() {
 
     override fun onCreateViewHolder(parent: ViewGroup): Presenter.ViewHolder {
         val ctx = parent.context
@@ -43,6 +43,7 @@ class CardPresenter : Presenter() {
         val data = item as? CardItem ?: return
         card.titleText = data.title
         card.contentText = data.subtitle
+        bindLongClick(card, data, onLongClick)
         val imageView = card.mainImageView ?: return
 
         if (data.image.isBlank()) {
@@ -64,6 +65,14 @@ class CardPresenter : Presenter() {
     }
 }
 
+private fun <T : Any> bindLongClick(view: View, item: T, action: ((T) -> Unit)?) {
+    if (action == null) return
+    view.setOnLongClickListener {
+        action(item)
+        true
+    }
+}
+
 /** Tarjetas de menú (Biblioteca, Buscar, géneros). */
 class MenuPresenter : Presenter() {
 
@@ -79,8 +88,11 @@ class MenuPresenter : Presenter() {
     override fun onUnbindViewHolder(viewHolder: Presenter.ViewHolder) = Unit
 }
 
-/** Tarjeta de episodio: número grande, barra de progreso y marca de "visto". */
-class EpisodePresenter : Presenter() {
+/** Tarjeta de episodio: número grande, barra de progreso y marca de "visto" o "viendo". */
+class EpisodePresenter(
+    private val isCurrent: (Episode) -> Boolean = { false },
+    private val onLongClick: ((Episode) -> Unit)? = null
+) : Presenter() {
 
     override fun onCreateViewHolder(parent: ViewGroup): Presenter.ViewHolder =
         Presenter.ViewHolder(LayoutInflater.from(parent.context).inflate(R.layout.card_episode, parent, false))
@@ -95,7 +107,12 @@ class EpisodePresenter : Presenter() {
         val bar = v.findViewById<ProgressBar>(R.id.ep_progress)
         bar.isVisible = progress != null && !progress.finished && progress.fraction > 0.01f
         bar.progress = ((progress?.fraction ?: 0f) * 100).toInt()
-        v.findViewById<View>(R.id.ep_watched).isVisible = progress?.finished == true
+        val current = isCurrent(ep)
+        v.findViewById<TextView>(R.id.ep_watched).apply {
+            setText(if (current) R.string.current_badge else R.string.watched_badge)
+            isVisible = current || progress?.finished == true
+        }
+        bindLongClick(v, ep, onLongClick)
     }
 
     override fun onUnbindViewHolder(viewHolder: Presenter.ViewHolder) = Unit

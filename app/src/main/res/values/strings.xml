@@ -4,20 +4,38 @@
 
     <!-- Inicio -->
     <string name="loading_catalog">Cargando catálogo…</string>
-    <string name="no_results">No se encontraron animes.\nRevisa los selectores en SiteConfig.kt.</string>
+    <string name="no_results">No se encontraron animes.\nRevisa la conexión a internet o si el sitio está disponible.</string>
     <string name="row_continue">Continuar viendo</string>
     <string name="row_favorites">Mis favoritos</string>
     <string name="row_explore">Explorar</string>
     <string name="row_genres">Géneros</string>
     <string name="menu_library">Biblioteca</string>
     <string name="menu_search">Buscar</string>
+    <string name="menu_history">Historial</string>
+    <string name="menu_random">Sorpréndeme</string>
+    <string name="menu_refresh">Actualizar</string>
+    <string name="refreshing">Actualizando el catálogo…</string>
+    <string name="refreshed">Catálogo actualizado</string>
+    <string name="offline_catalog">No se pudo actualizar. Se muestra el último catálogo guardado.</string>
+    <string name="random_empty">Todavía no hay animes cargados</string>
+    <string name="retry">Reintentar</string>
+
+    <!-- Menú al mantener OK sobre una tarjeta -->
+    <string name="menu_open_details">Abrir ficha</string>
+    <string name="menu_hide_continue">Quitar de Continuar viendo</string>
+    <string name="menu_forget">Borrar lo visto de este anime</string>
+    <string name="action_fav_remove_menu">Quitar de favoritos</string>
 
     <!-- Biblioteca -->
     <string name="loading_library">Cargando biblioteca…</string>
-    <string name="library_empty">No se encontraron animes en esta página.\nPulsa Atrás para volver.</string>
+    <string name="library_empty">No se encontraron animes en esta página.\nReintenta o pulsa Atrás para volver.</string>
     <string name="library_missing">No se encontró la biblioteca del sitio. Pon su URL en LIBRARY_URL (SiteConfig.kt).</string>
 
+    <string name="title_count">%1$s · %2$d</string>
+    <string name="history_empty">Todavía no has visto nada.\nLo que abras aparecerá aquí.</string>
+
     <!-- Búsqueda -->
+    <string name="search_recent">Búsquedas recientes</string>
     <string name="search_site">Resultados del sitio</string>
     <string name="search_local">Ya cargados en la app</string>
     <string name="search_none">Sin resultados para “%1$s”</string>
@@ -38,6 +56,13 @@
     <string name="fav_added">Añadido a Mis favoritos</string>
     <string name="fav_removed">Quitado de Mis favoritos</string>
     <string name="watched_badge">✓ Visto</string>
+    <string name="current_badge">▶ Viendo</string>
+    <string name="details_error">No se pudo abrir esta ficha.\nRevisa la conexión y vuelve a intentarlo.</string>
+    <string name="action_newest_first">Más nuevos primero</string>
+    <string name="action_oldest_first">Más antiguos primero</string>
+    <string name="mark_watched">Marcar como visto</string>
+    <string name="mark_unwatched">Marcar como no visto</string>
+    <string name="mark_watched_until">Marcar como vistos hasta aquí</string>
 
     <!-- Reproductor -->
     <string name="searching_video">Buscando el video…</string>
@@ -50,7 +75,16 @@
     <string name="series_finished">Terminaste el último episodio disponible.\nPulsa Atrás para volver.</string>
 
     <!-- Reproductor web -->
-    <string name="web_hint">Flechas: mover cursor · OK: clic · CH+ / CH−: episodio · Menú: modo cine · Atrás: salir</string>
+    <string name="web_hint">Flechas: mover cursor · OK: clic · Mantén OK: opciones y episodios · Atrás: salir</string>
+    <string name="panel_prev">Anterior</string>
+    <string name="panel_next">Siguiente</string>
+    <string name="panel_theater_on">Modo cine: sí</string>
+    <string name="panel_theater_off">Modo cine: no</string>
+    <string name="panel_reload">Recargar</string>
+    <string name="panel_details">Todos los episodios</string>
+    <string name="panel_exit">Salir</string>
+    <string name="page_error">No se pudo cargar el episodio.\nRevisa la conexión y vuelve a intentarlo.</string>
+    <string name="page_crashed">La TV se quedó sin memoria y cerró la página</string>
     <string name="theater_on">Modo cine activado</string>
     <string name="theater_off">Modo cine desactivado</string>
     <string name="no_next_episode">No hay más episodios en la lista</string>

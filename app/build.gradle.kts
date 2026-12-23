@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.animetv"
         minSdk = 23          // Android TV 6.0+
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     // Llave de depuración fija dentro del repo: cada APK que compile GitHub Actions

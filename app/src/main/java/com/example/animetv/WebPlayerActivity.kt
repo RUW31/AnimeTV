@@ -17,7 +17,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -29,6 +31,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
+import androidx.leanback.widget.ArrayObjectAdapter
+import androidx.leanback.widget.HorizontalGridView
+import androidx.leanback.widget.ItemBridgeAdapter
 import java.io.ByteArrayInputStream
 
 /**
@@ -37,10 +42,10 @@ import java.io.ByteArrayInputStream
  *
  *  - Flechas: mueven el cursor (al llegar al borde, desplazan la página)
  *  - OK: clic donde está el cursor
+ *  - Mantener OK, Menú o Info: abre el panel (episodios, modo cine, visto, favorito...)
  *  - Play/Pausa del control: clic en el centro de la pantalla
  *  - CH+ / CH− (o Siguiente/Anterior): cambia de episodio
- *  - Menú / Info: activa o desactiva el modo cine
- *  - Atrás: sale de pantalla completa, vuelve a la página anterior o cierra
+ *  - Atrás: cierra el panel, sale de pantalla completa, vuelve a la página anterior o cierra
  */
 @SuppressLint("SetJavaScriptEnabled")
 class WebPlayerActivity : FragmentActivity() {
@@ -52,6 +57,20 @@ class WebPlayerActivity : FragmentActivity() {
     private lateinit var titleText: TextView
     private lateinit var subtitleText: TextView
     private lateinit var pageProgress: ProgressBar
+    private lateinit var hintText: View
+    private lateinit var panel: View
+    private lateinit var errorPanel: View
+    private lateinit var prevButton: View
+    private lateinit var nextButton: View
+    private lateinit var theaterButton: TextView
+    private lateinit var watchedButton: TextView
+    private lateinit var favoriteButton: TextView
+    private lateinit var detailsButton: View
+    private lateinit var episodeStrip: HorizontalGridView
+
+    private val episodeAdapter = ArrayObjectAdapter(EpisodePresenter(isCurrent = { it == episodes.getOrNull(index) }))
+    private var okPressed = false
+    private var okHeld = false
 
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
@@ -63,6 +82,7 @@ class WebPlayerActivity : FragmentActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val theaterRunnable = Runnable { applyTheater() }
+    private val hidePanelRunnable = Runnable { hidePanel() }
     private val hideHintRunnable = Runnable {
         hintBar.animate().alpha(0f).setDuration(400).withEndAction { hintBar.isVisible = false }.start()
     }
@@ -82,7 +102,9 @@ class WebPlayerActivity : FragmentActivity() {
         titleText = findViewById(R.id.web_title)
         subtitleText = findViewById(R.id.web_subtitle)
         pageProgress = findViewById(R.id.page_progress)
+        hintText = findViewById(R.id.web_hint)
         setupWebView()
+        setupPanel()
 
         if (episodes.isEmpty()) {
             finish()
@@ -127,6 +149,17 @@ class WebPlayerActivity : FragmentActivity() {
                 return !(host.endsWith(SiteConfig.HOST) || (currentHost.isNotEmpty() && host.endsWith(currentHost)))
             }
 
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) showError()
+            }
+
+            // En TVs con poca memoria Android puede cerrar la página: se sale sin que la app se caiga.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Toast.makeText(this@WebPlayerActivity, R.string.page_crashed, Toast.LENGTH_LONG).show()
+                finish()
+                return true
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
                 if (clearHistoryOnLoad) {
                     view.clearHistory()
@@ -168,17 +201,153 @@ class WebPlayerActivity : FragmentActivity() {
         }
     }
 
+    // ------------------------------------------------------------ Panel
+
+    private fun setupPanel() {
+        panel = findViewById(R.id.player_panel)
+        errorPanel = findViewById(R.id.error_panel)
+        prevButton = findViewById(R.id.btn_prev)
+        nextButton = findViewById(R.id.btn_next)
+        theaterButton = findViewById(R.id.btn_theater)
+        watchedButton = findViewById(R.id.btn_watched)
+        favoriteButton = findViewById(R.id.btn_favorite)
+        detailsButton = findViewById(R.id.btn_details)
+        episodeStrip = findViewById(R.id.episode_strip)
+
+        prevButton.setOnClickListener { goToEpisode(index - 1) }
+        nextButton.setOnClickListener { goToEpisode(index + 1) }
+        theaterButton.setOnClickListener {
+            toggleTheater()
+            refreshPanel()
+        }
+        watchedButton.setOnClickListener { toggleWatched() }
+        favoriteButton.setOnClickListener {
+            PlaybackQueue.anime?.let { Store.toggleFavorite(it) }
+            refreshPanel()
+        }
+        detailsButton.setOnClickListener {
+            PlaybackQueue.anime?.let { startActivity(DetailsActivity.intent(this, it)) }
+            finish()
+        }
+        findViewById<View>(R.id.btn_reload).setOnClickListener { reload() }
+        findViewById<View>(R.id.btn_retry).setOnClickListener { reload() }
+        findViewById<View>(R.id.btn_exit).setOnClickListener { finish() }
+
+        episodeAdapter.addAll(0, episodes)
+        episodeStrip.isVisible = episodes.size > 1
+        episodeStrip.setHorizontalSpacing(resources.getDimensionPixelSize(R.dimen.ep_strip_spacing))
+        episodeStrip.adapter = ItemBridgeAdapter(episodeAdapter).apply {
+            setAdapterListener(object : ItemBridgeAdapter.AdapterListener() {
+                override fun onCreate(viewHolder: ItemBridgeAdapter.ViewHolder) {
+                    viewHolder.itemView.setOnClickListener {
+                        val ep = viewHolder.item as? Episode ?: return@setOnClickListener
+                        val target = episodes.indexOf(ep)
+                        if (target == index) hidePanel() else goToEpisode(target)
+                    }
+                }
+            })
+        }
+    }
+
+    private fun showPanel() {
+        if (errorPanel.isVisible) return
+        refreshPanel()
+        episodeAdapter.notifyArrayItemRangeChanged(0, episodeAdapter.size())
+        episodeStrip.setSelectedPosition(index)
+        showHint(autoHide = false)
+        hintText.isVisible = false
+        cursor.isVisible = false
+        panel.isVisible = true
+        (if (nextButton.isEnabled) nextButton else theaterButton).requestFocus()
+        keepPanel()
+    }
+
+    /** Reinicia la cuenta para ocultar el panel solo. */
+    private fun keepPanel() {
+        handler.removeCallbacks(hidePanelRunnable)
+        handler.postDelayed(hidePanelRunnable, PANEL_TIMEOUT_MS)
+    }
+
+    private fun hidePanel() {
+        handler.removeCallbacks(hidePanelRunnable)
+        if (!panel.isVisible) return
+        panel.isVisible = false
+        cursor.isVisible = true
+        hintText.isVisible = true
+        handler.removeCallbacks(hideHintRunnable)
+        hideHintRunnable.run()
+    }
+
+    private fun refreshPanel() {
+        val ep = episodes.getOrNull(index) ?: return
+        val anime = PlaybackQueue.anime
+        setEnabled(prevButton, index > 0)
+        setEnabled(nextButton, hasNext)
+        theaterButton.setText(if (theater) R.string.panel_theater_on else R.string.panel_theater_off)
+        watchedButton.setText(if (Store.isWatched(ep.url)) R.string.mark_unwatched else R.string.mark_watched)
+        favoriteButton.isVisible = !anime?.url.isNullOrBlank()
+        favoriteButton.setText(
+            if (anime != null && Store.isFavorite(anime.url)) R.string.action_fav_remove else R.string.action_fav_add
+        )
+        // Si se abrió un episodio suelto desde Inicio, este botón lleva a la lista completa.
+        detailsButton.isVisible = episodes.size == 1 && !anime?.url.isNullOrBlank()
+    }
+
+    private fun setEnabled(button: View, enabled: Boolean) {
+        button.isEnabled = enabled
+        button.isFocusable = enabled
+        button.alpha = if (enabled) 1f else 0.35f
+    }
+
+    private fun toggleWatched() {
+        val ep = episodes.getOrNull(index) ?: return
+        if (Store.isWatched(ep.url)) {
+            Store.markUnwatched(ep)
+            saveProgress(ep, watched = false) // sigue en "Continuar viendo"
+            openedAt = SystemClock.elapsedRealtime()
+        } else {
+            saveProgress(ep, watched = true)
+        }
+        refreshPanel()
+        episodeAdapter.notifyArrayItemRangeChanged(index, 1)
+    }
+
+    private fun showError() {
+        hidePanel()
+        exitFullscreen(notifyPage = true)
+        cursor.isVisible = false
+        errorPanel.isVisible = true
+        findViewById<View>(R.id.btn_retry).requestFocus()
+    }
+
+    private fun hideError() {
+        errorPanel.isVisible = false
+        cursor.isVisible = true
+    }
+
+    private fun reload() {
+        val ep = episodes.getOrNull(index) ?: return
+        hidePanel()
+        hideError()
+        exitFullscreen(notifyPage = true)
+        clearHistoryOnLoad = true
+        web.loadUrl(ep.url)
+    }
+
     // ------------------------------------------------------------ Episodios
 
     private fun openEpisode(target: Int) {
         index = target
         val ep = episodes[target]
         val anime = PlaybackQueue.anime
+        hidePanel()
+        hideError()
         titleText.text = anime?.title?.takeIf { it.isNotBlank() } ?: ep.title
         subtitleText.text = if (ep.number != null) "${ep.label} · ${ep.title}" else ep.title
         showHint()
 
-        saveProgress(ep, watched = false) // para "Continuar viendo"
+        // Para "Continuar viendo". Volver a abrir un episodio ya visto no lo desmarca.
+        saveProgress(ep, watched = Store.isWatched(ep.url))
         openedAt = SystemClock.elapsedRealtime()
 
         exitFullscreen(notifyPage = true)
@@ -200,21 +369,8 @@ class WebPlayerActivity : FragmentActivity() {
      * se guarda qué episodio abriste y, si lo dejas atrás o pasas un buen rato en él, se marca como visto.
      */
     private fun saveProgress(ep: Episode, watched: Boolean) {
-        val anime = PlaybackQueue.anime
         val mark = if (watched) 1L else 0L
-        Store.saveProgress(
-            WatchProgress(
-                episodeUrl = ep.url,
-                episodeTitle = ep.title,
-                episodeNumber = ep.number,
-                animeUrl = anime?.url.orEmpty(),
-                animeTitle = anime?.title?.takeIf { it.isNotBlank() } ?: ep.title,
-                animeImage = anime?.image?.takeIf { it.isNotBlank() } ?: ep.image,
-                positionMs = mark,
-                durationMs = mark,
-                updatedAt = System.currentTimeMillis()
-            )
-        )
+        Store.saveProgress(WatchProgress.of(PlaybackQueue.anime, ep, mark, mark, System.currentTimeMillis()))
     }
 
     // ------------------------------------------------------------ Modo cine
@@ -281,18 +437,28 @@ class WebPlayerActivity : FragmentActivity() {
         up.recycle()
     }
 
-    private fun showHint() {
+    private fun showHint(autoHide: Boolean = true) {
         handler.removeCallbacks(hideHintRunnable)
         hintBar.animate().cancel()
         hintBar.alpha = 1f
         hintBar.isVisible = true
-        handler.postDelayed(hideHintRunnable, 6_000)
+        if (autoHide) handler.postDelayed(hideHintRunnable, 6_000)
     }
 
     // ------------------------------------------------------------ Teclas
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
+        // El panel se abrió manteniendo OK: se ignora el resto de esa pulsación.
+        if (okHeld && event.keyCode in OK_KEYS) {
+            if (!down) okHeld = false
+            return true
+        }
+        val menuOpen = panel.isVisible || errorPanel.isVisible
+        if (menuOpen) {
+            if (panel.isVisible) keepPanel()
+            if (event.keyCode in OK_KEYS || event.keyCode in ARROW_KEYS) return super.dispatchKeyEvent(event)
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -301,9 +467,20 @@ class WebPlayerActivity : FragmentActivity() {
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
-                if (down && event.repeatCount == 0) {
-                    cursor.pulse()
-                    tapAt(cursor.cx, cursor.cy)
+                // Toque corto: clic. Mantener: panel.
+                if (down) {
+                    if (event.repeatCount == 0) okPressed = true
+                    else if (okPressed && event.eventTime - event.downTime >= LONG_PRESS_MS) {
+                        okPressed = false
+                        okHeld = true
+                        showPanel()
+                    }
+                } else if (okPressed) {
+                    okPressed = false
+                    if (!event.isCanceled) {
+                        cursor.pulse()
+                        tapAt(cursor.cx, cursor.cy)
+                    }
                 }
                 return true
             }
@@ -322,8 +499,13 @@ class WebPlayerActivity : FragmentActivity() {
                 if (down && event.repeatCount == 0 && index > 0) goToEpisode(index - 1)
                 return true
             }
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_BUTTON_Y,
-            KeyEvent.KEYCODE_PROG_RED -> {
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> {
+                if (down && event.repeatCount == 0) {
+                    if (panel.isVisible) hidePanel() else showPanel()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_PROG_RED -> {
                 if (down && event.repeatCount == 0) toggleTheater()
                 return true
             }
@@ -337,6 +519,8 @@ class WebPlayerActivity : FragmentActivity() {
 
     private fun handleBack() {
         when {
+            panel.isVisible -> hidePanel()
+            errorPanel.isVisible -> finish()
             customView != null -> exitFullscreen(notifyPage = true)
             web.canGoBack() -> web.goBack()
             else -> finish()
@@ -382,6 +566,16 @@ class WebPlayerActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_INDEX = "extra_index"
+        private const val LONG_PRESS_MS = 500L
+        private const val PANEL_TIMEOUT_MS = 10_000L
+        private val OK_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A
+        )
+        private val ARROW_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT
+        )
         private const val WATCHED_AFTER_MS = 18 * 60 * 1000L
 
         fun intent(context: Context, index: Int): Intent =

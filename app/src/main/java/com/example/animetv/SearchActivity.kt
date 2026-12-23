@@ -42,8 +42,14 @@ class SearchFragment : SearchSupportFragment(), SearchSupportFragment.SearchResu
         super.onCreate(savedInstanceState)
         setSearchResultProvider(this)
         setOnItemViewClickedListener(OnItemViewClickedListener { _, item, _, _ ->
-            Nav.open(requireActivity(), item)
+            if (item is MenuCard && item.kind == MenuCard.Kind.QUERY) {
+                setSearchQuery(item.label, true)
+            } else {
+                Store.addSearch(lastQuery) // encontró lo que buscaba: se recuerda
+                Nav.open(requireActivity(), item)
+            }
         })
+        showRecent()
         setSpeechRecognitionCallback {
             try {
                 startActivityForResult(recognizerIntent, REQUEST_SPEECH)
@@ -70,6 +76,7 @@ class SearchFragment : SearchSupportFragment(), SearchSupportFragment.SearchResu
     }
 
     override fun onQueryTextSubmit(query: String): Boolean {
+        Store.addSearch(query)
         schedule(query, 0)
         return true
     }
@@ -80,7 +87,7 @@ class SearchFragment : SearchSupportFragment(), SearchSupportFragment.SearchResu
         searchJob?.cancel()
         if (q.length < 2) {
             lastQuery = q
-            rowsAdapter.clear()
+            showRecent()
             return
         }
         searchJob = lifecycleScope.launch {
@@ -88,6 +95,17 @@ class SearchFragment : SearchSupportFragment(), SearchSupportFragment.SearchResu
             lastQuery = q
             runSearch(q)
         }
+    }
+
+    /** Con el buscador vacío, ofrece las últimas búsquedas. */
+    private fun showRecent() {
+        rowsAdapter.clear()
+        val recent = Store.recentSearches()
+        if (recent.isEmpty()) return
+        val adapter = ArrayObjectAdapter(MenuPresenter()).apply {
+            addAll(0, recent.map { MenuCard(MenuCard.Kind.QUERY, it, R.drawable.ic_history) })
+        }
+        rowsAdapter.add(ListRow(HeaderItem(ROW_RECENT, getString(R.string.search_recent)), adapter))
     }
 
     private suspend fun runSearch(q: String) {
@@ -112,7 +130,7 @@ class SearchFragment : SearchSupportFragment(), SearchSupportFragment.SearchResu
     }
 
     private fun addRow(id: Long, name: String, items: List<Anime>, position: Int = rowsAdapter.size()) {
-        val adapter = ArrayObjectAdapter(CardPresenter()).apply { addAll(0, items) }
+        val adapter = ArrayObjectAdapter(CardPresenter { Nav.showMenu(requireActivity(), it) {} }).apply { addAll(0, items) }
         rowsAdapter.add(position, ListRow(HeaderItem(id, name), adapter))
     }
 
@@ -120,5 +138,6 @@ class SearchFragment : SearchSupportFragment(), SearchSupportFragment.SearchResu
         private const val REQUEST_SPEECH = 41
         private const val ROW_SITE = 0L
         private const val ROW_LOCAL = 1L
+        private const val ROW_RECENT = 2L
     }
 }

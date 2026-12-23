@@ -3,6 +3,7 @@ package com.example.animetv
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.leanback.app.BrowseSupportFragment
 import androidx.leanback.widget.ArrayObjectAdapter
@@ -11,6 +12,7 @@ import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.ListRowPresenter
 import androidx.leanback.widget.OnItemViewClickedListener
 import androidx.leanback.widget.OnItemViewSelectedListener
+import androidx.leanback.widget.Presenter
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -30,19 +32,15 @@ class MainActivity : ScraperHostActivity(R.layout.activity_main) {
 class MainFragment : BrowseSupportFragment() {
 
     private val rowsAdapter = ArrayObjectAdapter(ListRowPresenter())
-    private val continueAdapter = ArrayObjectAdapter(CardPresenter())
-    private val favoritesAdapter = ArrayObjectAdapter(CardPresenter())
-    private lateinit var continueRow: ListRow
-    private lateinit var favoritesRow: ListRow
-    private var loaded = false
+    private val rows = HashMap<String, ListRow>()
+    private var nextRowId = 0L
+    private var home: Home? = null
+    private var loading = false
     private val scraperHost get() = requireActivity() as MainActivity
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val ctx = requireContext()
-        continueRow = ListRow(HeaderItem(ROW_CONTINUE, getString(R.string.row_continue)), continueAdapter)
-        favoritesRow = ListRow(HeaderItem(ROW_FAVORITES, getString(R.string.row_favorites)), favoritesAdapter)
-
         title = getString(R.string.app_name)
         headersState = BrowseSupportFragment.HEADERS_ENABLED
         isHeadersTransitionOnBackEnabled = true
@@ -54,7 +52,8 @@ class MainFragment : BrowseSupportFragment() {
             startActivity(Intent(requireContext(), SearchActivity::class.java))
         }
         onItemViewClickedListener = OnItemViewClickedListener { _, item, _, _ ->
-            Nav.open(requireActivity(), item)
+            if (item is MenuCard && item.kind == MenuCard.Kind.REFRESH) loadHome(manual = true)
+            else Nav.open(requireActivity(), item)
         }
         onItemViewSelectedListener = OnItemViewSelectedListener { _, item, _, _ ->
             (item as? CardItem)?.let { scraperHost.setBackdrop(it.image) }
@@ -63,81 +62,90 @@ class MainFragment : BrowseSupportFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (!loaded) loadHome()
+        if (home == null) {
+            // Muestra al instante la última portada guardada mientras se lee la nueva.
+            home = Store.cachedHome()?.also { show(it) }
+            loadHome()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         // Al volver del reproductor o de una ficha, actualiza progreso y favoritos.
-        if (loaded) refreshPersonalRows()
+        if (home != null) render()
     }
 
-    private fun loadHome() {
+    private fun loadHome(manual: Boolean = false) {
+        if (loading) return
+        loading = true
         val host = scraperHost
-        host.showStatus(getString(R.string.loading_catalog))
+        if (home == null) host.showStatus(getString(R.string.loading_catalog))
+        else if (manual) toast(R.string.refreshing)
         viewLifecycleOwner.lifecycleScope.launch {
-            val home = host.scraper.scrapeHome()
+            val fresh = host.scraper.scrapeHome()
             host.scraper.stop()
-            Store.saveSiteMap(home.siteMap)
-            Catalog.remember(home.catalog)
-            buildSiteRows(home)
-            loaded = true
-            refreshPersonalRows()
-            if (home.catalog.isEmpty()) {
-                host.showStatus(getString(R.string.no_results), spinner = false)
-            } else {
-                host.hideStatus()
-                home.catalog.firstOrNull()?.let { host.setBackdrop(it.image) }
+            loading = false
+            when {
+                fresh.catalog.isNotEmpty() -> {
+                    Store.saveHome(fresh)
+                    home = fresh
+                    host.hideStatus()
+                    show(fresh)
+                    if (manual) toast(R.string.refreshed)
+                }
+                home != null -> toast(R.string.offline_catalog)
+                else -> host.showError(getString(R.string.no_results)) { loadHome() }
             }
         }
     }
 
-    private fun buildSiteRows(home: Home) {
-        val explore = ArrayObjectAdapter(MenuPresenter()).apply {
-            add(MenuCard(MenuCard.Kind.LIBRARY, getString(R.string.menu_library), R.drawable.ic_library, home.siteMap.libraryUrl))
-            add(MenuCard(MenuCard.Kind.SEARCH, getString(R.string.menu_search), R.drawable.ic_search))
-        }
-        rowsAdapter.add(ListRow(HeaderItem(ROW_EXPLORE, getString(R.string.row_explore)), explore))
+    private fun toast(text: Int) = Toast.makeText(requireContext(), text, Toast.LENGTH_SHORT).show()
 
-        var id = ROW_SITE_START
-        home.catalog.groupBy { it.section }.forEach { (section, items) ->
-            val rowAdapter = ArrayObjectAdapter(CardPresenter()).apply { addAll(0, items) }
-            rowsAdapter.add(ListRow(HeaderItem(id++, section), rowAdapter))
-        }
-
-        if (home.siteMap.genres.isNotEmpty()) {
-            val genres = ArrayObjectAdapter(MenuPresenter()).apply {
-                addAll(0, home.siteMap.genres.map { MenuCard(MenuCard.Kind.GENRE, it.name, R.drawable.ic_genre, it.url) })
-            }
-            rowsAdapter.add(ListRow(HeaderItem(ROW_GENRES, getString(R.string.row_genres)), genres))
-        }
+    private fun show(h: Home) {
+        Catalog.remember(h.catalog)
+        render()
+        h.catalog.firstOrNull()?.let { scraperHost.setBackdrop(it.image) }
     }
 
-    private fun refreshPersonalRows() {
-        syncRow(continueRow, continueAdapter, Store.continueWatching().map { ContinueItem(it) }, position = 0)
-        val favPosition = if (rowsAdapter.indexOf(continueRow) >= 0) 1 else 0
-        syncRow(favoritesRow, favoritesAdapter, Store.favorites(), position = favPosition)
+    /** Calcula qué filas tocan y aplica solo las diferencias, para no perder el foco. */
+    private fun render() {
+        val h = home ?: return
+        val map = h.siteMap
+        val cards = { CardPresenter { item -> Nav.showMenu(requireActivity(), item) { render() } } }
+        val menus = { MenuPresenter() }
+
+        val list = ArrayList<ListRow?>()
+        list.add(row("continue", getString(R.string.row_continue), Store.continueWatching().map { ContinueItem(it) }, cards))
+        list.add(row("favorites", getString(R.string.row_favorites), Store.favorites(), cards))
+        list.add(row("explore", getString(R.string.row_explore), exploreCards(map), menus))
+
+        // Primero los episodios nuevos y después el resto, en el orden del sitio.
+        val (withEpisodes, others) = h.catalog.groupBy { it.section }.toList()
+            .partition { (_, items) -> items.count { it.isEpisode } * 2 > items.size }
+        (withEpisodes + others).forEach { (section, items) ->
+            list.add(row("site:$section", section, items, cards))
+        }
+        val genres = map.genres.map { MenuCard(MenuCard.Kind.GENRE, it.name, R.drawable.ic_genre, it.url) }
+        list.add(row("genres", getString(R.string.row_genres), genres, menus))
+
+        rowsAdapter.setItems(list.filterNotNull(), CardDiff)
     }
 
-    /** Muestra, actualiza u oculta una fila personal sin reconstruir todo (no se pierde el foco). */
-    private fun syncRow(row: ListRow, adapter: ArrayObjectAdapter, items: List<Any>, position: Int) {
-        val index = rowsAdapter.indexOf(row)
-        if (items.isEmpty()) {
-            if (index >= 0) rowsAdapter.removeItems(index, 1)
-            return
-        }
-        if (adapter.unmodifiableList<Any>() != items) {
-            adapter.clear()
-            adapter.addAll(0, items)
-        }
-        if (index < 0) rowsAdapter.add(position, row)
+    private fun exploreCards(map: SiteMap): List<MenuCard> = buildList {
+        add(MenuCard(MenuCard.Kind.LIBRARY, getString(R.string.menu_library), R.drawable.ic_library, map.libraryUrl))
+        add(MenuCard(MenuCard.Kind.SEARCH, getString(R.string.menu_search), R.drawable.ic_search))
+        map.categories.forEach { add(MenuCard(MenuCard.Kind.LIBRARY, it.name, R.drawable.ic_library, it.url)) }
+        add(MenuCard(MenuCard.Kind.HISTORY, getString(R.string.menu_history), R.drawable.ic_history))
+        add(MenuCard(MenuCard.Kind.RANDOM, getString(R.string.menu_random), R.drawable.ic_random))
+        add(MenuCard(MenuCard.Kind.REFRESH, getString(R.string.menu_refresh), R.drawable.ic_reload))
     }
 
-    companion object {
-        private const val ROW_CONTINUE = 0L
-        private const val ROW_FAVORITES = 1L
-        private const val ROW_EXPLORE = 2L
-        private const val ROW_GENRES = 3L
-        private const val ROW_SITE_START = 10L
+    /** Reutiliza la fila si ya existía. Devuelve null si no hay nada que mostrar. */
+    private fun row(key: String, name: String, items: List<Any>, presenter: () -> Presenter): ListRow? {
+        if (items.isEmpty()) return null
+        val row = rows.getOrPut(key) { ListRow(HeaderItem(nextRowId++, name), ArrayObjectAdapter(presenter())) }
+        val adapter = row.adapter as ArrayObjectAdapter
+        if (adapter.unmodifiableList<Any>() != items) adapter.setItems(items, CardDiff)
+        return row
     }
 }

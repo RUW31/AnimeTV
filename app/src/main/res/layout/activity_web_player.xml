@@ -4,8 +4,10 @@
     1. web_view             -> la página del episodio, tal cual
     2. fullscreen_container -> video en pantalla completa (botón del reproductor)
     3. page_progress        -> barrita de carga arriba
-    4. hint_bar             -> título, episodio y ayuda de controles (se oculta sola)
+    4. hint_bar             -> título, episodio, reloj y ayuda de controles (se oculta sola)
     5. cursor               -> puntero que se mueve con el D-pad
+    6. player_panel         -> botones y tira de episodios (mantener OK, Menú o Info)
+    7. error_panel          -> la página no cargó: Reintentar
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -49,15 +51,29 @@
         android:paddingEnd="48dp"
         android:paddingBottom="56dp">
 
-        <TextView
-            android:id="@+id/web_title"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/text_primary"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/web_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="24dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/text_primary"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextClock
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text_primary"
+                android:textSize="20sp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/web_subtitle"
@@ -70,6 +86,7 @@
             android:textSize="17sp" />
 
         <TextView
+            android:id="@+id/web_hint"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
@@ -82,4 +99,108 @@
         android:id="@+id/cursor"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:id="@+id/player_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/scrim_bottom"
+        android:orientation="vertical"
+        android:paddingTop="56dp"
+        android:paddingBottom="27dp"
+        android:visibility="gone">
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:focusable="false"
+            android:paddingStart="48dp"
+            android:paddingEnd="48dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_prev"
+                    style="@style/PanelButton"
+                    android:drawableStart="@drawable/ic_prev"
+                    android:text="@string/panel_prev" />
+
+                <TextView
+                    android:id="@+id/btn_next"
+                    style="@style/PanelButton"
+                    android:drawableStart="@drawable/ic_next"
+                    android:text="@string/panel_next" />
+
+                <TextView
+                    android:id="@+id/btn_details"
+                    style="@style/PanelButton"
+                    android:text="@string/panel_details" />
+
+                <TextView
+                    android:id="@+id/btn_theater"
+                    style="@style/PanelButton"
+                    android:text="@string/panel_theater_on" />
+
+                <TextView
+                    android:id="@+id/btn_watched"
+                    style="@style/PanelButton"
+                    android:text="@string/mark_watched" />
+
+                <TextView
+                    android:id="@+id/btn_favorite"
+                    style="@style/PanelButton"
+                    android:text="@string/action_fav_add" />
+
+                <TextView
+                    android:id="@+id/btn_reload"
+                    style="@style/PanelButton"
+                    android:text="@string/panel_reload" />
+
+                <TextView
+                    android:id="@+id/btn_exit"
+                    style="@style/PanelButton"
+                    android:text="@string/panel_exit" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <androidx.leanback.widget.HorizontalGridView
+            android:id="@+id/episode_strip"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/ep_card_height"
+            android:layout_marginTop="18dp"
+            android:clipToPadding="false"
+            android:paddingStart="48dp"
+            android:paddingEnd="48dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/error_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/background"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/page_error"
+            android:textColor="@color/text_primary"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/btn_retry"
+            style="@style/PanelButton"
+            android:layout_marginTop="20dp"
+            android:drawableStart="@drawable/ic_reload"
+            android:text="@string/retry" />
+    </LinearLayout>
 </FrameLayout>

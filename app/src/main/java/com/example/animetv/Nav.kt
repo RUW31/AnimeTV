@@ -1,6 +1,7 @@
 package com.example.animetv
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -31,11 +32,13 @@ object Catalog {
     private val known = LinkedHashMap<String, Anime>()
 
     fun remember(items: List<Anime>) {
-        items.forEach { if (!SiteConfig.isEpisodeUrl(it.url)) known[it.url] = it }
+        items.forEach { if (!it.isEpisode) known[it.url] = it }
     }
 
     fun search(query: String): List<Anime> =
         known.values.filter { it.title.contains(query, ignoreCase = true) }.take(40)
+
+    fun random(): Anime? = known.values.randomOrNull()
 }
 
 /** A dónde lleva cada tarjeta al pulsar OK. */
@@ -44,9 +47,10 @@ object Nav {
     fun open(activity: Activity, item: Any?) {
         when (item) {
             is Anime -> {
-                if (SiteConfig.isEpisodeUrl(item.url)) {
+                if (item.isEpisode) {
                     // Tarjetas de "últimos episodios" de la portada: se reproducen directo.
-                    playSingle(activity, Episode(item.title, item.url, item.image, null), Anime(item.title, "", item.image), -1L)
+                    val episode = Episode(item.title, item.url, item.image, SiteConfig.episodeNumber(item.url))
+                    playSingle(activity, episode, animeOf(item), -1L)
                 } else {
                     activity.startActivity(DetailsActivity.intent(activity, item))
                 }
@@ -66,6 +70,12 @@ object Nav {
             }
             is MenuCard -> when (item.kind) {
                 MenuCard.Kind.SEARCH -> activity.startActivity(Intent(activity, SearchActivity::class.java))
+                MenuCard.Kind.HISTORY -> activity.startActivity(
+                    LibraryActivity.intent(activity, item.label, LibraryActivity.URL_HISTORY)
+                )
+                MenuCard.Kind.RANDOM -> Catalog.random()?.let { open(activity, it) }
+                    ?: Toast.makeText(activity, R.string.random_empty, Toast.LENGTH_SHORT).show()
+                MenuCard.Kind.REFRESH, MenuCard.Kind.QUERY -> Unit // los maneja su propia pantalla
                 MenuCard.Kind.LIBRARY, MenuCard.Kind.GENRE -> {
                     val url = item.url
                     if (url.isNullOrBlank()) {
@@ -76,6 +86,52 @@ object Nav {
                 }
             }
         }
+    }
+
+    /** El anime al que pertenece una tarjeta de episodio de la portada. */
+    private fun animeOf(card: Anime): Anime =
+        if (card.isEpisode) Anime(SiteConfig.animeTitleOf(card.title), SiteConfig.animeUrlOf(card.url), card.image)
+        else card
+
+    /** Menú al mantener pulsado OK sobre una tarjeta. [onChanged] refresca la pantalla que lo abrió. */
+    fun showMenu(activity: Activity, item: Any, onChanged: () -> Unit) {
+        val anime = when (item) {
+            is Anime -> animeOf(item)
+            is ContinueItem -> item.progress.let { Anime(it.animeTitle, it.animeUrl, it.animeImage) }
+            else -> return
+        }
+        val options = ArrayList<Pair<Int, () -> Unit>>()
+        if (anime.url.isNotBlank()) {
+            options.add(R.string.menu_open_details to {
+                activity.startActivity(DetailsActivity.intent(activity, anime))
+            })
+            val label = if (Store.isFavorite(anime.url)) R.string.action_fav_remove_menu else R.string.action_fav_add
+            options.add(label to {
+                Store.toggleFavorite(anime)
+                onChanged()
+            })
+        }
+        if (item is ContinueItem) {
+            options.add(R.string.menu_hide_continue to {
+                Store.hideFromContinue(item.progress)
+                onChanged()
+            })
+            options.add(R.string.menu_forget to {
+                Store.forget(item.progress)
+                onChanged()
+            })
+        }
+        showOptions(activity, anime.title, options)
+    }
+
+    fun showOptions(activity: Activity, title: String, options: List<Pair<Int, () -> Unit>>) {
+        if (options.isEmpty()) return
+        AlertDialog.Builder(activity)
+            .setTitle(title)
+            .setItems(options.map { activity.getString(it.first) }.toTypedArray()) { _, which ->
+                options[which].second()
+            }
+            .show()
     }
 
     private fun playSingle(activity: Activity, episode: Episode, anime: Anime, startMs: Long) {

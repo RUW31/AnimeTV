@@ -160,7 +160,7 @@ class HomeHero(private val activity: MainActivity) {
         }
         targets[slot] = target
         val request = Glide.with(activity).asBitmap().load(imageModel(url))
-        (if (isBanner) request.centerCrop() else request.transform(CenterCrop(), SoftBlur(24))).into(target)
+        (if (isBanner) request.centerCrop() else request.transform(CenterCrop(), DeepBlur())).into(target)
     }
 
     private fun showCover(cover: String) {

@@ -165,6 +165,8 @@ class MainActivity : ScraperHostActivity(R.layout.activity_home) {
     private fun renderRows() {
         rail.setItems(menu())
         rowsAdapter.submitList(feed().rows()) {
+            // Con el foco en el destacado, siempre asoma la primera fila (p. ej. "Continuar viendo" recién creada).
+            if (zone == Zone.HERO) rowsView.setSelectedPosition(0)
             // Si la fila donde estabas desapareció, el foco no se queda en el aire.
             if (currentFocus == null && !isStatusVisible) focusContent()
         }

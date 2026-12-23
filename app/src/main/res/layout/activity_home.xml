@@ -57,8 +57,8 @@
 
         <ImageView
             android:id="@+id/hero_poster"
-            android:layout_width="124dp"
-            android:layout_height="186dp"
+            android:layout_width="112dp"
+            android:layout_height="168dp"
             android:layout_gravity="top|end"
             android:layout_marginTop="28dp"
             android:layout_marginEnd="72dp"
@@ -182,6 +182,7 @@
         android:id="@+id/rail"
         android:layout_width="@dimen/rail_width"
         android:layout_height="match_parent"
+        android:background="@drawable/bg_rail"
         android:gravity="center_vertical"
         android:orientation="vertical">
 

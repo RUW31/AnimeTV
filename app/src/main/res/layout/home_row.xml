@@ -11,10 +11,11 @@
     <TextView
         android:id="@+id/row_title"
         android:layout_width="match_parent"
-        android:layout_height="34dp"
+        android:layout_height="38dp"
         android:ellipsize="end"
         android:fontFamily="@font/archivo_label"
-        android:gravity="center_vertical"
+        android:gravity="top"
+        android:paddingTop="4dp"
         android:maxLines="1"
         android:paddingStart="@dimen/home_content_start"
         android:paddingEnd="48dp"

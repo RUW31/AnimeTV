@@ -240,7 +240,7 @@ class ScraperWebView(context: Context) {
         if (link.isBlank()) return@mapNotNull null
         val n = SiteConfig.episodeNumber(link)
         Episode(
-            title = o.str("title").ifBlank { "Episodio ${n ?: "?"}" },
+            title = o.str("title").replace(EPISODE_TAG_RE, "").ifBlank { "Episodio ${n ?: "?"}" },
             url = link,
             image = o.str("image"),
             number = n
@@ -368,6 +368,7 @@ class ScraperWebView(context: Context) {
 
     companion object {
         private const val TAG = "Scraper"
+        private val EPISODE_TAG_RE = Regex("""^E\d+\s+(?=Episodio)""") // "E1 Episodio 1"
         private const val MAX_EMPTY_PAGES = 5
 
         private fun hostOf(url: String): String =

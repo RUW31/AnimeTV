@@ -69,3 +69,51 @@ class SoftBlur(private val factor: Int = 10) : BitmapTransformation() {
 
     override fun hashCode(): Int = "com.example.animetv.SoftBlur".hashCode() * 31 + factor
 }
+
+/** Desenfoque intenso y uniforme, para usar una portada pequeña como fondo de toda la pantalla. */
+class DeepBlur : BitmapTransformation() {
+
+    override fun transform(pool: BitmapPool, toTransform: Bitmap, outWidth: Int, outHeight: Int): Bitmap {
+        val w = 64
+        val h = (toTransform.height * w / toTransform.width).coerceAtLeast(8)
+        val small = Bitmap.createScaledBitmap(toTransform, w, h, true)
+        var pixels = IntArray(w * h)
+        small.getPixels(pixels, 0, w, 0, 0, w, h)
+        repeat(3) {
+            pixels = boxBlur(pixels, w, h, horizontal = true)
+            pixels = boxBlur(pixels, w, h, horizontal = false)
+        }
+        val blurred = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+        return Bitmap.createScaledBitmap(blurred, w * 6, h * 6, true)
+    }
+
+    private fun boxBlur(src: IntArray, w: Int, h: Int, horizontal: Boolean): IntArray {
+        val out = IntArray(src.size)
+        for (y in 0 until h) for (x in 0 until w) {
+            var r = 0
+            var g = 0
+            var b = 0
+            for (d in -RADIUS..RADIUS) {
+                val p = if (horizontal) src[y * w + (x + d).coerceIn(0, w - 1)] else src[(y + d).coerceIn(0, h - 1) * w + x]
+                r += p shr 16 and 0xFF
+                g += p shr 8 and 0xFF
+                b += p and 0xFF
+            }
+            val n = RADIUS * 2 + 1
+            out[y * w + x] = (0xFF shl 24) or (r / n shl 16) or (g / n shl 8) or (b / n)
+        }
+        return out
+    }
+
+    override fun updateDiskCacheKey(messageDigest: MessageDigest) {
+        messageDigest.update("com.example.animetv.DeepBlur.1".toByteArray())
+    }
+
+    override fun equals(other: Any?): Boolean = other is DeepBlur
+
+    override fun hashCode(): Int = "com.example.animetv.DeepBlur".hashCode()
+
+    private companion object {
+        const val RADIUS = 4
+    }
+}

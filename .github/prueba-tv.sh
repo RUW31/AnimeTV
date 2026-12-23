@@ -29,6 +29,12 @@ adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2; shot panel
 key BACK; sleep 2; key BACK; sleep 3; key BACK; sleep 4; shot inicio-continuar
 key DPAD_DOWN; sleep 3; shot continuar
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2; shot menu-tarjeta
+key BACK; sleep 1; key BACK; sleep 2; key DPAD_LEFT; sleep 1; key DPAD_DOWN DPAD_DOWN DPAD_CENTER; sleep 14; shot peliculas
+key BACK; sleep 3; key DPAD_RIGHT DPAD_CENTER; sleep 20
+for i in $(seq 1 14); do adb shell input keyevent KEYCODE_DPAD_LEFT; done; key DPAD_CENTER; sleep 14; shot video
+adb root; sleep 5
+adb shell am start -n $P/.DetailsActivity --es extra_title One_Piece --es extra_url https://tvanime.tv/anime/one-piece
+sleep 25; shot one-piece
 adb logcat -d > capturas/logcat.txt
 grep -E "FATAL|AndroidRuntime|Scraper" capturas/logcat.txt | head -60 || true
 adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" || true

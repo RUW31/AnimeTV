@@ -86,6 +86,7 @@ class HomeFeed(
     /** Candidatos al banner: lo mejor en emisión y lo mejor valorado, mezclado de forma distinta cada día. */
     fun heroCandidates(): List<Anime> {
         val airing = lists[SiteConfig.LIST_AIRING].orEmpty().take(8)
+            .filter { (it.rating.toFloatOrNull() ?: 0f) >= 7.5f }
         val pool = (airing + lists[SiteConfig.LIST_TOP].orEmpty()).distinctBy { SiteConfig.urlKey(it.url) }
         return pool.ifEmpty { home?.catalog.orEmpty().filter { !it.isEpisode } }.shuffled(Random(today()))
     }

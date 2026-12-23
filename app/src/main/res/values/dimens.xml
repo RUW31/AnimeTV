@@ -26,8 +26,8 @@
     <dimen name="hero_image_height">372dp</dimen>
     <dimen name="hero_dot">6dp</dimen>
     <!-- Dónde empiezan las filas cuando tienen el foco, y cuánto bajan cuando manda el destacado -->
-    <dimen name="home_rows_top">208dp</dimen>
-    <dimen name="home_hero_extra">102dp</dimen>
+    <dimen name="home_rows_top">204dp</dimen>
+    <dimen name="home_hero_extra">104dp</dimen>
     <dimen name="home_card_gap">5dp</dimen>
     <dimen name="home_card_radius">8dp</dimen>
     <dimen name="home_card_spacing">6dp</dimen>

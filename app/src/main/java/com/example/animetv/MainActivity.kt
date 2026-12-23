@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.addCallback
+import androidx.core.view.doOnNextLayout
 import androidx.leanback.widget.BaseGridView
 import androidx.leanback.widget.BrowseFrameLayout
 import androidx.leanback.widget.VerticalGridView
@@ -166,10 +167,15 @@ class MainActivity : ScraperHostActivity(R.layout.activity_home) {
         rail.setItems(menu())
         rowsAdapter.submitList(feed().rows()) {
             // Con el foco en el destacado, siempre asoma la primera fila (p. ej. "Continuar viendo" recién creada).
-            if (zone == Zone.HERO) rowsView.setSelectedPosition(0)
+            // Se espera a que la lista coloque las filas nuevas; si no, la posición se corre con ellas.
+            if (rowsView.hasPendingAdapterUpdates()) rowsView.doOnNextLayout { showFirstRow() } else showFirstRow()
             // Si la fila donde estabas desapareció, el foco no se queda en el aire.
             if (currentFocus == null && !isStatusVisible) focusContent()
         }
+    }
+
+    private fun showFirstRow() {
+        rowsView.post { if (zone == Zone.HERO) rowsView.setSelectedPosition(0) }
     }
 
     private fun checkUpdate() {

@@ -57,7 +57,7 @@ class LibraryFragment : VerticalGridSupportFragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = baseTitle
-        gridPresenter = VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_SMALL).apply { numberOfColumns = 6 }
+        gridPresenter = VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_SMALL).apply { numberOfColumns = 5 }
         adapter = gridAdapter
 
         onItemViewClickedListener = OnItemViewClickedListener { _, item, _, _ ->

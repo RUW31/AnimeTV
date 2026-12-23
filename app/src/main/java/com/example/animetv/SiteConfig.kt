@@ -64,6 +64,24 @@ object SiteConfig {
         if (path.isEmpty()) url else path + (u.query?.let { "?$it" } ?: "")
     }.getOrDefault(url).lowercase()
 
+    /** Captura de un episodio (/screenshots/ID/EP.jpg) o fondo (/backdrops/ID.jpg) del CDN del sitio. */
+    private val EPISODE_IMAGE_REGEX =
+        Regex("""^(https?://[^/]+)/(?:screenshots/(\d+)/[^/]+|backdrops/(\d+))\.(\w+)$""", RegexOption.IGNORE_CASE)
+
+    /** Portada oficial del anime a partir de la captura de un episodio. Las demás imágenes quedan igual. */
+    fun posterOf(image: String): String {
+        val m = EPISODE_IMAGE_REGEX.find(image) ?: return image
+        val (cdn, shot, backdrop, ext) = m.destructured
+        return "$cdn/covers/${shot.ifEmpty { backdrop }}.$ext"
+    }
+
+    /** Oculta el contenido para adultos (18+) que el catálogo del sitio mezcla con el resto. */
+    private const val HIDE_ADULT = true
+    private val ADULT_IMAGE_HOSTS = listOf("hentaila")
+
+    fun isHidden(anime: Anime): Boolean =
+        HIDE_ADULT && ADULT_IMAGE_HOSTS.any { anime.image.contains(it, ignoreCase = true) }
+
     /** Dominios de publicidad que el WebView bloquea (acelera la carga y evita popups). */
     private val AD_HOSTS = listOf(
         "doubleclick.net", "googlesyndication.com", "googletagmanager.com",

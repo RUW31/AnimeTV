@@ -188,7 +188,8 @@ object Store {
 private fun Anime.toJson(): JSONObject =
     JSONObject().put("title", title).put("url", url).put("image", image).put("section", section)
 
-private fun JSONObject.toAnime(): Anime = Anime(str("title"), str("url"), str("image"), str("section"))
+private fun JSONObject.toAnime(): Anime =
+    Anime(str("title"), str("url"), SiteConfig.posterOf(str("image")), str("section"))
 
 private fun WatchProgress.toJson(): JSONObject = JSONObject()
     .put("ep", episodeUrl)
@@ -210,7 +211,7 @@ private fun JSONObject.toProgress(): WatchProgress? {
         episodeNumber = optInt("num", -1).takeIf { it >= 0 },
         animeUrl = str("anime").ifBlank { SiteConfig.animeUrlOf(ep) },
         animeTitle = str("animeTitle"),
-        animeImage = str("img"),
+        animeImage = SiteConfig.posterOf(str("img")),
         positionMs = optLong("pos"),
         durationMs = optLong("dur"),
         updatedAt = optLong("at")

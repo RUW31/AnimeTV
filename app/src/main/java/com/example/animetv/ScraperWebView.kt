@@ -82,14 +82,22 @@ class ScraperWebView(context: Context) {
         val catalog = pollList(SiteConfig.JS_CATALOG, timeoutMs = 25_000) { parseAnimeList(it) }
         val map = parseSiteMap(evalObject(SiteConfig.JS_DISCOVER))
         Log.d(TAG, "Inicio: ${catalog.size} animes, biblioteca=${map.libraryUrl}, géneros=${map.genres.size}, búsqueda=${map.searchAction}")
-        return Home(catalog, map)
+        return Home(catalog.filterNot { SiteConfig.isHidden(it) }, map)
     }
 
     /** Una página de un listado (biblioteca, género o búsqueda) + enlace a la siguiente. */
     suspend fun scrapeListPage(url: String, timeoutMs: Long = 20_000): ListPage {
-        loadPage(url)
-        val items = pollList(SiteConfig.JS_CATALOG, timeoutMs) { parseAnimeList(it) }
-        return ListPage(items, nextPage(url))
+        var page = url
+        repeat(MAX_EMPTY_PAGES) {
+            loadPage(page)
+            val items = pollList(SiteConfig.JS_CATALOG, timeoutMs) { parseAnimeList(it) }
+            val visible = items.filterNot { SiteConfig.isHidden(it) }
+            val next = nextPage(page)
+            // Si toda la página estaba oculta, sigue con la siguiente.
+            if (visible.isNotEmpty() || items.isEmpty() || next == null) return ListPage(visible, next)
+            page = next
+        }
+        return ListPage(emptyList(), page)
     }
 
     /** Para listados sin paginación: pulsa "Cargar más" / hace scroll y vuelve a leer las tarjetas. */
@@ -98,6 +106,7 @@ class ScraperWebView(context: Context) {
         eval(SiteConfig.JS_LOAD_MORE)
         delay(2_500)
         val items = evalArray(SiteConfig.JS_CATALOG)?.let { parseAnimeList(it) }.orEmpty()
+            .filterNot { SiteConfig.isHidden(it) }
         return ListPage(items, nextPage(page))
     }
 
@@ -121,7 +130,7 @@ class ScraperWebView(context: Context) {
         return AnimeDetails(
             title = o.str("title"),
             synopsis = o.str("synopsis"),
-            poster = o.str("poster"),
+            poster = SiteConfig.posterOf(o.str("poster")),
             backdrop = o.str("backdrop"),
             genres = o.optJSONArray("genres")?.strings().orEmpty(),
             episodes = episodes
@@ -146,7 +155,7 @@ class ScraperWebView(context: Context) {
         val title = o.str("title")
         val link = o.str("url")
         if (title.isBlank() || link.isBlank()) null
-        else Anime(title, link, o.str("image"), o.str("section").ifBlank { "Recientes" })
+        else Anime(title, link, SiteConfig.posterOf(o.str("image")), o.str("section").ifBlank { "Recientes" })
     }
 
     private fun parseEpisodes(arr: JSONArray): List<Episode> = arr.objects().mapNotNull { o ->
@@ -282,6 +291,7 @@ class ScraperWebView(context: Context) {
 
     companion object {
         private const val TAG = "Scraper"
+        private const val MAX_EMPTY_PAGES = 5
 
         private fun hostOf(url: String): String =
             Uri.parse(url).host?.removePrefix("www.").orEmpty()

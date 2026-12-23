@@ -470,7 +470,7 @@ class WebPlayerActivity : FragmentActivity() {
                 // Toque corto: clic. Mantener: panel.
                 if (down) {
                     if (event.repeatCount == 0) okPressed = true
-                    else if (okPressed && event.eventTime - event.downTime >= LONG_PRESS_MS) {
+                    else if (okPressed && (event.isLongPress || event.eventTime - event.downTime >= LONG_PRESS_MS)) {
                         okPressed = false
                         okHeld = true
                         showPanel()
@@ -480,6 +480,7 @@ class WebPlayerActivity : FragmentActivity() {
                     if (!event.isCanceled) {
                         cursor.pulse()
                         tapAt(cursor.cx, cursor.cy)
+                        scheduleTheater() // hay páginas que crean el reproductor al pulsar "Reproducir"
                     }
                 }
                 return true

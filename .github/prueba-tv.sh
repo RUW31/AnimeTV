@@ -10,7 +10,7 @@ adb logcat -c
 adb shell am start -n $P/.MainActivity
 sleep 12; adb shell pidof $P >/dev/null || { echo "La app no estaba viva: se reabre"; adb shell am start -n $P/.MainActivity; }
 sleep 6; shot carga
-sleep 25; shot destacado
+sleep 25; shot aviso; key BACK; sleep 2; shot destacado
 sleep 15; shot destacado-2
 key DPAD_DOWN; sleep 3; shot fila1
 key DPAD_RIGHT DPAD_RIGHT; sleep 3; shot fila1-derecha
@@ -26,7 +26,7 @@ key DPAD_CENTER; sleep 14; shot ficha
 key BACK; sleep 3; shot vuelta
 key DPAD_LEFT DPAD_CENTER; sleep 25; shot reproducir
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2; shot panel
-key BACK; key BACK; sleep 2; key BACK; sleep 4; shot inicio-continuar
+key BACK; sleep 2; key BACK; sleep 3; key BACK; sleep 4; shot inicio-continuar
 key DPAD_DOWN; sleep 3; shot continuar
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; sleep 2; shot menu-tarjeta
 adb logcat -d > capturas/logcat.txt

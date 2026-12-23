@@ -14,7 +14,11 @@ data class Anime(
     val url: String,
     override val image: String,
     val section: String = ""
-) : CardItem
+) : CardItem {
+    val isEpisode: Boolean get() = SiteConfig.isEpisodeUrl(url)
+    override val subtitle: String?
+        get() = if (isEpisode) SiteConfig.episodeNumber(url)?.let { "Episodio $it" } else null
+}
 
 data class Episode(
     override val title: String,
@@ -42,16 +46,17 @@ data class SiteMap(
     val libraryUrl: String?,
     val searchAction: String?,
     val searchParam: String?,
-    val genres: List<Genre>
+    val genres: List<Genre>,
+    val categories: List<Genre> = emptyList()
 )
 
 data class Home(val catalog: List<Anime>, val siteMap: SiteMap)
 
 data class ListPage(val items: List<Anime>, val nextUrl: String?)
 
-/** Tarjetas de menú: Biblioteca, Buscar y géneros. */
+/** Tarjetas de menú: Biblioteca, Buscar, Historial, géneros, búsquedas recientes... */
 data class MenuCard(val kind: Kind, val label: String, @DrawableRes val icon: Int, val url: String? = null) {
-    enum class Kind { LIBRARY, SEARCH, GENRE }
+    enum class Kind { LIBRARY, SEARCH, GENRE, HISTORY, RANDOM, REFRESH, QUERY, UPDATE }
 }
 
 /** Tarjeta de la fila "Continuar viendo". */
@@ -89,4 +94,21 @@ data class WatchProgress(
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val finished: Boolean
         get() = durationMs > 0 && positionMs >= durationMs * 0.92
+
+    /** Agrupa los episodios de un mismo anime. */
+    val groupKey: String get() = SiteConfig.urlKey(animeUrl.ifBlank { episodeUrl })
+
+    companion object {
+        fun of(anime: Anime?, ep: Episode, positionMs: Long, durationMs: Long, at: Long) = WatchProgress(
+            episodeUrl = ep.url,
+            episodeTitle = ep.title,
+            episodeNumber = ep.number,
+            animeUrl = anime?.url.orEmpty(),
+            animeTitle = anime?.title?.takeIf { it.isNotBlank() } ?: ep.title,
+            animeImage = anime?.image?.takeIf { it.isNotBlank() } ?: ep.image,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            updatedAt = at
+        )
+    }
 }

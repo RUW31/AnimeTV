@@ -37,6 +37,51 @@ object SiteConfig {
     fun isEpisodeUrl(url: String): Boolean =
         EPISODE_REGEX.containsMatchIn(runCatching { URI(url).path }.getOrNull() ?: url)
 
+    private val LAST_NUMBER_REGEX = Regex("""(\d+)(?!.*\d)""")
+    private val EPISODE_FOLDER_REGEX =
+        Regex("""^(https?://[^/]+/.+?)/(?:episodios?|cap[ií]tulos?|episodes?)/.+$""", RegexOption.IGNORE_CASE)
+    private val EPISODE_SUFFIX_REGEX =
+        Regex("""\s*[-–:|]?\s*\b(episodio|episode|cap[ií]tulo|ep\.?)\s*\d+.*$""", RegexOption.IGNORE_CASE)
+
+    fun episodeNumber(url: String): Int? =
+        LAST_NUMBER_REGEX.find(url.trimEnd('/'))?.value?.toIntOrNull()
+
+    /** Ficha a la que pertenece un episodio ("/anime/x/episodio/5" -> "/anime/x"). Vacío si no se puede saber. */
+    fun animeUrlOf(episodeUrl: String): String =
+        EPISODE_FOLDER_REGEX.find(episodeUrl)?.groupValues?.get(1).orEmpty()
+
+    /** "One Piece Episodio 12" -> "One Piece". */
+    fun animeTitleOf(episodeTitle: String): String =
+        episodeTitle.replace(EPISODE_SUFFIX_REGEX, "").trim().ifBlank { episodeTitle }
+
+    /**
+     * Identifica una página sin el dominio, para que favoritos y progreso
+     * no se pierdan si el sitio cambia de dirección.
+     */
+    fun urlKey(url: String): String = runCatching {
+        val u = URI(url)
+        val path = u.path.orEmpty().trimEnd('/')
+        if (path.isEmpty()) url else path + (u.query?.let { "?$it" } ?: "")
+    }.getOrDefault(url).lowercase()
+
+    /** Captura de un episodio (/screenshots/ID/EP.jpg) o fondo (/backdrops/ID.jpg) del CDN del sitio. */
+    private val EPISODE_IMAGE_REGEX =
+        Regex("""^(https?://[^/]+)/(?:screenshots/(\d+)/[^/]+|backdrops/(\d+))\.(\w+)$""", RegexOption.IGNORE_CASE)
+
+    /** Portada oficial del anime a partir de la captura de un episodio. Las demás imágenes quedan igual. */
+    fun posterOf(image: String): String {
+        val m = EPISODE_IMAGE_REGEX.find(image) ?: return image
+        val (cdn, shot, backdrop, ext) = m.destructured
+        return "$cdn/covers/${shot.ifEmpty { backdrop }}.$ext"
+    }
+
+    /** Oculta el contenido para adultos (18+) que el catálogo del sitio mezcla con el resto. */
+    private const val HIDE_ADULT = true
+    private val ADULT_IMAGE_HOSTS = listOf("hentaila")
+
+    fun isHidden(anime: Anime): Boolean =
+        HIDE_ADULT && ADULT_IMAGE_HOSTS.any { anime.image.contains(it, ignoreCase = true) }
+
     /** Dominios de publicidad que el WebView bloquea (acelera la carga y evita popups). */
     private val AD_HOSTS = listOf(
         "doubleclick.net", "googlesyndication.com", "googletagmanager.com",
@@ -106,13 +151,18 @@ object SiteConfig {
           function clean(t) { return (t || '').replace(/\s+/g, ' ').trim(); }
           var LIB_RE = /^(biblioteca|directorio|directorio anime|cat[aá]logo|animes?|lista de animes?|todos los animes|explorar|browse|library|anime list)$/i;
           var GENRE_RE = /__GENRE_RE__/i;
-          var lib = null, libScore = 0, genres = [], seenG = {};
+          var CAT_RE = /^(ovas?|onas?|pel[ií]culas?|donghuas?|especiales|en emisi[oó]n|finalizados)$/i;
+          var lib = null, libScore = 0, genres = [], seenG = {}, cats = [], seenC = {};
           document.querySelectorAll('a[href]').forEach(function (a) {
             if (a.host !== location.host) return;
             var t = clean(a.textContent);
             if (LIB_RE.test(t)) {
               var s = /biblioteca/i.test(t) ? 3 : (/directorio|cat[aá]logo/i.test(t) ? 2 : 1);
               if (s > libScore) { lib = a.href; libScore = s; }
+            }
+            if (CAT_RE.test(t) && !seenC[t.toLowerCase()] && a.href.split('#')[0] !== location.href.split('#')[0]) {
+              seenC[t.toLowerCase()] = 1;
+              cats.push({ name: t, url: a.href });
             }
             if (GENRE_RE.test(a.pathname) && t && t.length < 25 && !seenG[t.toLowerCase()]) {
               seenG[t.toLowerCase()] = 1;
@@ -128,7 +178,7 @@ object SiteConfig {
           if (input && input.name && input.form) {
             search = { action: abs(input.form.getAttribute('action') || location.href), param: input.name };
           }
-          return { library: lib, search: search, genres: genres.slice(0, 40) };
+          return { library: lib, search: search, genres: genres.slice(0, 40), categories: cats };
         })();
     """.trimIndent().replace("__GENRE_RE__", jsRegex(GENRE_PATTERN))
 

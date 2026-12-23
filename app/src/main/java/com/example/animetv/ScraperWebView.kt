@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -46,6 +47,9 @@ class ScraperWebView(context: Context) {
     @Volatile private var currentHost = ""
     private var pageFinished = CompletableDeferred<Unit>()
 
+    /** La página no cargó (sin internet, sitio caído): no tiene sentido seguir esperando. */
+    @Volatile private var pageFailed = false
+
     init {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG) // chrome://inspect en debug
         view.settings.apply {
@@ -78,14 +82,22 @@ class ScraperWebView(context: Context) {
         val catalog = pollList(SiteConfig.JS_CATALOG, timeoutMs = 25_000) { parseAnimeList(it) }
         val map = parseSiteMap(evalObject(SiteConfig.JS_DISCOVER))
         Log.d(TAG, "Inicio: ${catalog.size} animes, biblioteca=${map.libraryUrl}, géneros=${map.genres.size}, búsqueda=${map.searchAction}")
-        return Home(catalog, map)
+        return Home(catalog.filterNot { SiteConfig.isHidden(it) }, map)
     }
 
     /** Una página de un listado (biblioteca, género o búsqueda) + enlace a la siguiente. */
     suspend fun scrapeListPage(url: String, timeoutMs: Long = 20_000): ListPage {
-        loadPage(url)
-        val items = pollList(SiteConfig.JS_CATALOG, timeoutMs) { parseAnimeList(it) }
-        return ListPage(items, nextPage(url))
+        var page = url
+        repeat(MAX_EMPTY_PAGES) {
+            loadPage(page)
+            val items = pollList(SiteConfig.JS_CATALOG, timeoutMs) { parseAnimeList(it) }
+            val visible = items.filterNot { SiteConfig.isHidden(it) }
+            val next = nextPage(page)
+            // Si toda la página estaba oculta, sigue con la siguiente.
+            if (visible.isNotEmpty() || items.isEmpty() || next == null) return ListPage(visible, next)
+            page = next
+        }
+        return ListPage(emptyList(), page)
     }
 
     /** Para listados sin paginación: pulsa "Cargar más" / hace scroll y vuelve a leer las tarjetas. */
@@ -94,6 +106,7 @@ class ScraperWebView(context: Context) {
         eval(SiteConfig.JS_LOAD_MORE)
         delay(2_500)
         val items = evalArray(SiteConfig.JS_CATALOG)?.let { parseAnimeList(it) }.orEmpty()
+            .filterNot { SiteConfig.isHidden(it) }
         return ListPage(items, nextPage(page))
     }
 
@@ -103,6 +116,10 @@ class ScraperWebView(context: Context) {
         var obj: JSONObject? = null
         val deadline = SystemClock.elapsedRealtime() + 20_000
         while (SystemClock.elapsedRealtime() < deadline) {
+            if (pageFailed) {
+                obj = null // sería la página de error de Chromium
+                break
+            }
             obj = evalObject(SiteConfig.JS_DETAILS)
             if ((obj?.optJSONArray("episodes")?.length() ?: 0) > 0) break
             delay(1_500)
@@ -113,7 +130,7 @@ class ScraperWebView(context: Context) {
         return AnimeDetails(
             title = o.str("title"),
             synopsis = o.str("synopsis"),
-            poster = o.str("poster"),
+            poster = SiteConfig.posterOf(o.str("poster")),
             backdrop = o.str("backdrop"),
             genres = o.optJSONArray("genres")?.strings().orEmpty(),
             episodes = episodes
@@ -138,13 +155,13 @@ class ScraperWebView(context: Context) {
         val title = o.str("title")
         val link = o.str("url")
         if (title.isBlank() || link.isBlank()) null
-        else Anime(title, link, o.str("image"), o.str("section").ifBlank { "Recientes" })
+        else Anime(title, link, SiteConfig.posterOf(o.str("image")), o.str("section").ifBlank { "Recientes" })
     }
 
     private fun parseEpisodes(arr: JSONArray): List<Episode> = arr.objects().mapNotNull { o ->
         val link = o.str("url")
         if (link.isBlank()) return@mapNotNull null
-        val n = episodeNumber(link)
+        val n = SiteConfig.episodeNumber(link)
         Episode(
             title = o.str("title").ifBlank { "Episodio ${n ?: "?"}" },
             url = link,
@@ -168,13 +185,15 @@ class ScraperWebView(context: Context) {
             libraryUrl = SiteConfig.LIBRARY_URL.ifBlank { o?.str("library").orEmpty() }.ifBlank { null },
             searchAction = search?.str("action")?.ifBlank { null },
             searchParam = search?.str("param")?.ifBlank { null },
-            genres = o?.optJSONArray("genres")?.objects().orEmpty().mapNotNull { g ->
-                val name = g.str("name")
-                val url = g.str("url")
-                if (name.isBlank() || url.isBlank()) null else Genre(name, url)
-            }
+            genres = parseLinks(o, "genres"),
+            categories = parseLinks(o, "categories")
         )
     }
+
+    private fun parseLinks(o: JSONObject?, name: String): List<Genre> =
+        o?.optJSONArray(name)?.objects().orEmpty()
+            .map { Genre(it.str("name"), it.str("url")) }
+            .filter { it.name.isNotBlank() && it.url.isNotBlank() }
 
     private suspend fun nextPage(current: String): String? =
         evalArray(SiteConfig.JS_NEXT_PAGE)?.strings()
@@ -186,6 +205,7 @@ class ScraperWebView(context: Context) {
         val done = withContext(Dispatchers.Main) {
             val d = CompletableDeferred<Unit>()
             pageFinished = d
+            pageFailed = false
             currentPage = url
             currentHost = hostOf(url)
             view.loadUrl(url)
@@ -230,6 +250,7 @@ class ScraperWebView(context: Context) {
         while (SystemClock.elapsedRealtime() < deadline) {
             val list = evalArray(script)?.let(parse).orEmpty()
             if (list.isNotEmpty()) return list
+            if (pageFailed) break
             delay(1_500)
         }
         return emptyList()
@@ -239,6 +260,14 @@ class ScraperWebView(context: Context) {
 
         override fun onPageFinished(v: WebView, url: String?) {
             pageFinished.complete(Unit)
+        }
+
+        override fun onReceivedError(v: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) {
+                Log.w(TAG, "No cargó ${request.url}: ${error.description}")
+                pageFailed = true
+                pageFinished.complete(Unit)
+            }
         }
 
         // Bloquea dominios de publicidad conocidos (carga más rápido).
@@ -262,10 +291,7 @@ class ScraperWebView(context: Context) {
 
     companion object {
         private const val TAG = "Scraper"
-        private val LAST_NUMBER_RE = Regex("""(\d+)(?!.*\d)""")
-
-        private fun episodeNumber(url: String): Int? =
-            LAST_NUMBER_RE.find(url.trimEnd('/'))?.value?.toIntOrNull()
+        private const val MAX_EMPTY_PAGES = 5
 
         private fun hostOf(url: String): String =
             Uri.parse(url).host?.removePrefix("www.").orEmpty()

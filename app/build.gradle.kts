@@ -5,6 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// En GitHub Actions el número de build es la versión: así la app sabe si hay una más nueva.
+val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.example.animetv"
     compileSdk = 36
@@ -13,8 +16,8 @@ android {
         applicationId = "com.example.animetv"
         minSdk = 23          // Android TV 6.0+
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = buildNumber
+        versionName = "2.0.$buildNumber"
     }
 
     // Llave de depuración fija dentro del repo: cada APK que compile GitHub Actions

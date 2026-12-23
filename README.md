@@ -16,8 +16,8 @@ AnimeTV/
     │   ├── SiteConfig.kt          ← URL, selectores y JavaScript inyectado (lo único que ajustas)
     │   ├── ScraperWebView.kt      ← WebView oculto que lee catálogo, biblioteca, búsqueda y fichas
     │   ├── ScraperHostActivity.kt ← base: WebView oculto, fondo difuminado y overlay de carga
-    │   ├── MainActivity.kt        ← Inicio: Continuar viendo, Favoritos, Explorar, secciones, Géneros
-    │   ├── LibraryActivity.kt     ← Biblioteca / géneros en cuadrícula con carga infinita
+    │   ├── MainActivity.kt        ← Inicio: Continuar viendo, Favoritos, Explorar, episodios nuevos, secciones, Géneros
+    │   ├── LibraryActivity.kt     ← Biblioteca / géneros / historial en cuadrícula con carga infinita
     │   ├── SearchActivity.kt      ← Búsqueda con teclado o voz
     │   ├── DetailsActivity.kt     ← Ficha: sinopsis, géneros, botones y episodios
     │   ├── WebPlayerActivity.kt   ← Abre el episodio con el reproductor de la página (cursor + modo cine)
@@ -25,6 +25,7 @@ AnimeTV/
     │   ├── PlayerActivity.kt      ← Reproductor nativo (ExoPlayer) solo para enlaces directos .m3u8/.mp4
     │   ├── CardPresenter.kt       ← Tarjetas de póster, menú y episodio
     │   ├── Store.kt               ← Favoritos y progreso guardados en la TV
+    │   ├── Updater.kt             ← Busca, descarga e instala versiones nuevas desde Releases
     │   └── Nav.kt / Models.kt / Util.kt
     └── res/  (layouts, strings, colores, tema, íconos, banner de TV)
 ```
@@ -43,7 +44,9 @@ AnimeTV/
    navegador, y su propio reproductor hace el trabajo:
    - Flechas mueven un cursor; **OK** hace clic donde está.
    - **Modo cine** (`JS_THEATER_ON`): el iframe/video más grande ocupa toda la pantalla.
-     Se alterna con **Menú** o **Info**.
+     Se activa o desactiva desde el panel.
+   - **Panel** (mantener **OK**, o **Menú** / **Info**): episodios, anterior/siguiente, modo cine,
+     marcar visto, favorito y recargar.
    - El botón de pantalla completa del reproductor funciona (`onShowCustomView`).
    - **CH+ / CH−** cambian de episodio; al avanzar, el anterior queda marcado como visto.
    - Se bloquean dominios de anuncios conocidos y las redirecciones a otros sitios.
@@ -85,7 +88,8 @@ descargarlo sin iniciar sesión.
    activa **Downloader**.
 3. En Downloader escribe:
    `https://github.com/<usuario>/<repo>/releases/latest/download/app-debug.apk`
-4. Pulsa **Instalar**. Para actualizar, repite el paso 3: el APK siempre se firma
+4. Pulsa **Instalar**. Las siguientes versiones se instalan desde la propia app
+   (aviso al abrirla o **Explorar › Actualizar app**). También puedes repetir el paso 3: el APK siempre se firma
    con `app/debug.keystore`, así que se instala encima de la versión anterior.
 
 ## Ajustar el scraper al sitio (importante)
@@ -113,7 +117,7 @@ Si el catálogo o los episodios salen vacíos:
 - En el reproductor web la app no sabe el minuto exacto del video: guarda qué episodio
   abriste y lo marca como visto al pasar al siguiente o tras ~18 minutos.
 - El modo cine elige el iframe/video más grande; si tapa un botón que necesitas
-  (p. ej. elegir servidor), desactívalo con **Menú** o **Info**.
+  (p. ej. elegir servidor), desactívalo desde el panel (mantén **OK**).
 
 ## Controles en el reproductor web
 
@@ -123,5 +127,8 @@ Si el catálogo o los episodios salen vacíos:
 | OK / Centro                 | Clic donde está el cursor                           |
 | Play/Pausa del control      | Clic en el centro de la pantalla                    |
 | CH+ / CH− (Siguiente/Anterior) | Episodio siguiente / anterior                    |
-| Menú / Info                 | Activa o desactiva el modo cine                     |
-| Atrás                       | Sale de pantalla completa; si no, vuelve o cierra   |
+| Mantener OK, Menú o Info    | Abre o cierra el panel de opciones y episodios      |
+| Atrás                       | Cierra el panel; sale de pantalla completa; vuelve  |
+
+Fuera del reproductor, **mantener OK** sobre una tarjeta abre su menú: favorito, quitar de
+"Continuar viendo", borrar lo visto o, en un episodio, marcarlo como visto.

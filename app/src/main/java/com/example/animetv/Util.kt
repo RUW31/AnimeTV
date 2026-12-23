@@ -1,6 +1,7 @@
 package com.example.animetv
 
 import android.graphics.Bitmap
+import androidx.leanback.widget.DiffCallback
 import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool
 import com.bumptech.glide.load.model.GlideUrl
 import com.bumptech.glide.load.model.LazyHeaders
@@ -20,6 +21,19 @@ internal fun JSONArray.strings(): List<String> =
 
 /** optString devuelve "null" para valores JSON null; esto devuelve "". */
 internal fun JSONObject.str(name: String): String = if (isNull(name)) "" else optString(name)
+
+// ---------------------------------------------------------------- Filas
+
+/** Para actualizar filas sin que se pierda el foco: la misma tarjeta es la que lleva a la misma página. */
+object CardDiff : DiffCallback<Any>() {
+    override fun areItemsTheSame(oldItem: Any, newItem: Any): Boolean = when {
+        oldItem is Anime && newItem is Anime -> oldItem.url == newItem.url
+        oldItem is ContinueItem && newItem is ContinueItem -> oldItem.progress.groupKey == newItem.progress.groupKey
+        else -> oldItem == newItem
+    }
+
+    override fun areContentsTheSame(oldItem: Any, newItem: Any): Boolean = oldItem == newItem
+}
 
 // ---------------------------------------------------------------- Formato
 

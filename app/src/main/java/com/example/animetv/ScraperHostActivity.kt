@@ -27,6 +27,7 @@ abstract class ScraperHostActivity(@LayoutRes private val layoutRes: Int) : Frag
     private lateinit var loadingOverlay: View
     private lateinit var loadingSpinner: View
     private lateinit var loadingText: TextView
+    private var retryButton: View? = null
     private var backdrop: ImageView? = null
     private var backdropUrl: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -45,6 +46,7 @@ abstract class ScraperHostActivity(@LayoutRes private val layoutRes: Int) : Frag
         loadingOverlay = findViewById(R.id.loading_overlay)
         loadingSpinner = findViewById(R.id.loading_spinner)
         loadingText = findViewById(R.id.loading_text)
+        retryButton = findViewById(R.id.loading_retry)
         backdrop = findViewById(R.id.backdrop)
     }
 
@@ -52,9 +54,28 @@ abstract class ScraperHostActivity(@LayoutRes private val layoutRes: Int) : Frag
         loadingText.text = text
         loadingSpinner.isVisible = spinner
         loadingOverlay.isVisible = true
+        hideRetry()
+    }
+
+    /** Mensaje de error con botón "Reintentar". */
+    fun showError(text: CharSequence, onRetry: () -> Unit) {
+        showStatus(text, spinner = false)
+        val button = retryButton ?: return
+        button.setOnClickListener { onRetry() }
+        button.isVisible = true
+        button.requestFocus()
+    }
+
+    /** Oculta el botón devolviendo antes el foco a la pantalla. */
+    private fun hideRetry() {
+        val button = retryButton ?: return
+        val hadFocus = button.isFocused
+        button.isVisible = false
+        if (hadFocus) findViewById<View>(R.id.fragment_container)?.requestFocus()
     }
 
     fun hideStatus() {
+        hideRetry()
         loadingOverlay.isVisible = false
     }
 

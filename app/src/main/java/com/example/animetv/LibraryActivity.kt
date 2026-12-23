@@ -13,7 +13,7 @@ import androidx.leanback.widget.VerticalGridPresenter
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
-/** Biblioteca del sitio (o un género) en cuadrícula, cargando más páginas al bajar. */
+/** Biblioteca del sitio, un género o el historial en cuadrícula, cargando más páginas al bajar. */
 class LibraryActivity : ScraperHostActivity(R.layout.activity_main) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,6 +29,9 @@ class LibraryActivity : ScraperHostActivity(R.layout.activity_main) {
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_URL = "extra_url"
 
+        /** "URL" interna: muestra el historial guardado en la TV en vez de una página del sitio. */
+        const val URL_HISTORY = "animetv:history"
+
         fun intent(context: Context, title: String, url: String): Intent =
             Intent(context, LibraryActivity::class.java)
                 .putExtra(EXTRA_TITLE, title)
@@ -38,16 +41,20 @@ class LibraryActivity : ScraperHostActivity(R.layout.activity_main) {
 
 class LibraryFragment : VerticalGridSupportFragment() {
 
-    private val gridAdapter = ArrayObjectAdapter(CardPresenter())
+    private val gridAdapter = ArrayObjectAdapter(CardPresenter { onLongClick(it) })
     private val seen = HashSet<String>()
     private var nextUrl: String? = null
     private var loading = false
     private var exhausted = false
     private val scraperHost get() = requireActivity() as LibraryActivity
+    private val pageUrl get() = requireActivity().intent.getStringExtra(LibraryActivity.EXTRA_URL).orEmpty()
+    private val baseTitle
+        get() = requireActivity().intent.getStringExtra(LibraryActivity.EXTRA_TITLE) ?: getString(R.string.menu_library)
+    private val isHistory get() = pageUrl == LibraryActivity.URL_HISTORY
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = requireActivity().intent.getStringExtra(LibraryActivity.EXTRA_TITLE) ?: getString(R.string.menu_library)
+        title = baseTitle
         gridPresenter = VerticalGridPresenter(FocusHighlight.ZOOM_FACTOR_SMALL).apply { numberOfColumns = 6 }
         adapter = gridAdapter
 
@@ -63,20 +70,41 @@ class LibraryFragment : VerticalGridSupportFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (gridAdapter.size() == 0) loadFirst()
+        if (!isHistory && gridAdapter.size() == 0) loadFirst()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (isHistory) showHistory()
+    }
+
+    private fun showHistory() {
+        exhausted = true
+        val items = Store.history().map { ContinueItem(it) }
+        gridAdapter.setItems(items, CardDiff)
+        updateTitle()
+        if (items.isEmpty()) scraperHost.showStatus(getString(R.string.history_empty), spinner = false)
+        else scraperHost.hideStatus()
+    }
+
+    private fun onLongClick(item: Any) =
+        Nav.showMenu(requireActivity(), item) { if (isHistory) showHistory() }
+
+    private fun updateTitle() {
+        title = if (gridAdapter.size() == 0) baseTitle else getString(R.string.title_count, baseTitle, gridAdapter.size())
     }
 
     private fun loadFirst() {
         val host = scraperHost
-        val url = host.intent.getStringExtra(LibraryActivity.EXTRA_URL) ?: return
+        val url = pageUrl
+        if (url.isBlank()) return
         loading = true
         host.showStatus(getString(R.string.loading_library))
         viewLifecycleOwner.lifecycleScope.launch {
             val page = host.scraper.scrapeListPage(url)
             loading = false
             if (!append(page)) {
-                exhausted = true
-                host.showStatus(getString(R.string.library_empty), spinner = false)
+                host.showError(getString(R.string.library_empty)) { loadFirst() }
             } else {
                 host.hideStatus()
             }
@@ -103,6 +131,7 @@ class LibraryFragment : VerticalGridSupportFragment() {
         if (fresh.isEmpty()) return false
         gridAdapter.addAll(gridAdapter.size(), fresh)
         Catalog.remember(fresh)
+        updateTitle()
         return true
     }
 }

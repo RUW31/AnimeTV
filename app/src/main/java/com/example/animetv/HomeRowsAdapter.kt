@@ -43,7 +43,6 @@ class HomeRowsAdapter(
             grid.windowAlignmentOffset = res.getDimensionPixelSize(R.dimen.home_content_start)
             grid.windowAlignmentOffsetPercent = BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED
             grid.itemAlignmentOffsetPercent = 0f
-            grid.setFocusOutAllowed(true, false)
             grid.adapter = ItemBridgeAdapter(items).apply {
                 setAdapterListener(object : ItemBridgeAdapter.AdapterListener() {
                     override fun onCreate(viewHolder: ItemBridgeAdapter.ViewHolder) {

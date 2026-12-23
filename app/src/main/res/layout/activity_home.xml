@@ -9,6 +9,7 @@
     6. loading_overlay   -> carga y errores
 -->
 <androidx.leanback.widget.BrowseFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/home_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -166,7 +167,8 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipChildren="false"
-            android:focusable="true" />
+            android:focusable="true"
+            app:focusOutFront="true" />
     </FrameLayout>
 
     <View

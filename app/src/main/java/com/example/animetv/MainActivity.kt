@@ -227,7 +227,6 @@ class MainActivity : ScraperHostActivity(R.layout.activity_home) {
         rowsView.windowAlignmentOffset = 0
         rowsView.windowAlignmentOffsetPercent = BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED
         rowsView.itemAlignmentOffsetPercent = 0f
-        rowsView.setFocusOutAllowed(true, false)
         rowsView.adapter = rowsAdapter
         rowsClip.translationY = resources.getDimension(R.dimen.home_hero_extra)
     }

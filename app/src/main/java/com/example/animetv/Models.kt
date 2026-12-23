@@ -56,7 +56,7 @@ data class ListPage(val items: List<Anime>, val nextUrl: String?)
 
 /** Tarjetas de menú: Biblioteca, Buscar, Historial, géneros, búsquedas recientes... */
 data class MenuCard(val kind: Kind, val label: String, @DrawableRes val icon: Int, val url: String? = null) {
-    enum class Kind { LIBRARY, SEARCH, GENRE, HISTORY, RANDOM, REFRESH, QUERY }
+    enum class Kind { LIBRARY, SEARCH, GENRE, HISTORY, RANDOM, REFRESH, QUERY, UPDATE }
 }
 
 /** Tarjeta de la fila "Continuar viendo". */

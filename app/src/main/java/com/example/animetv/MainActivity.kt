@@ -36,6 +36,7 @@ class MainFragment : BrowseSupportFragment() {
     private var nextRowId = 0L
     private var home: Home? = null
     private var loading = false
+    private var update: AppUpdate? = null
     private val scraperHost get() = requireActivity() as MainActivity
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,8 +53,11 @@ class MainFragment : BrowseSupportFragment() {
             startActivity(Intent(requireContext(), SearchActivity::class.java))
         }
         onItemViewClickedListener = OnItemViewClickedListener { _, item, _, _ ->
-            if (item is MenuCard && item.kind == MenuCard.Kind.REFRESH) loadHome(manual = true)
-            else Nav.open(requireActivity(), item)
+            when ((item as? MenuCard)?.kind) {
+                MenuCard.Kind.REFRESH -> loadHome(manual = true)
+                MenuCard.Kind.UPDATE -> update?.let { Updater.start(requireActivity(), it) }
+                else -> Nav.open(requireActivity(), item)
+            }
         }
         onItemViewSelectedListener = OnItemViewSelectedListener { _, item, _, _ ->
             (item as? CardItem)?.let { scraperHost.setBackdrop(it.image) }
@@ -66,11 +70,24 @@ class MainFragment : BrowseSupportFragment() {
             // Muestra al instante la última portada guardada mientras se lee la nueva.
             home = Store.cachedHome()?.also { show(it) }
             loadHome()
+            checkUpdate()
+        }
+    }
+
+    private fun checkUpdate() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val found = Updater.check() ?: return@launch
+            update = found
+            render()
+            if (Store.updateAsked < found.build && isResumed) {
+                Updater.ask(requireActivity(), found) { Updater.start(requireActivity(), found) }
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        Updater.resume(requireActivity())
         // Al volver del reproductor o de una ficha, actualiza progreso y favoritos.
         if (home != null) render()
     }
@@ -132,6 +149,7 @@ class MainFragment : BrowseSupportFragment() {
     }
 
     private fun exploreCards(map: SiteMap): List<MenuCard> = buildList {
+        if (update != null) add(MenuCard(MenuCard.Kind.UPDATE, getString(R.string.menu_update), R.drawable.ic_update))
         add(MenuCard(MenuCard.Kind.LIBRARY, getString(R.string.menu_library), R.drawable.ic_library, map.libraryUrl))
         add(MenuCard(MenuCard.Kind.SEARCH, getString(R.string.menu_search), R.drawable.ic_search))
         map.categories.forEach { add(MenuCard(MenuCard.Kind.LIBRARY, it.name, R.drawable.ic_library, it.url)) }

@@ -13,7 +13,15 @@
     <string name="menu_search">Buscar</string>
     <string name="menu_history">Historial</string>
     <string name="menu_random">Sorpréndeme</string>
-    <string name="menu_refresh">Actualizar</string>
+    <string name="menu_refresh">Recargar catálogo</string>
+    <string name="menu_update">Actualizar app</string>
+    <string name="update_title">Hay una versión nueva de AnimeTV</string>
+    <string name="update_message">Se descarga y se instala encima de la actual. Tus favoritos y tu progreso se conservan.</string>
+    <string name="update_now">Actualizar</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_downloading">Descargando la actualización…</string>
+    <string name="update_permission">Activa el permiso para AnimeTV y pulsa Atrás para continuar</string>
+    <string name="update_failed">No se pudo actualizar. Inténtalo de nuevo desde Explorar.</string>
     <string name="refreshing">Actualizando el catálogo…</string>
     <string name="refreshed">Catálogo actualizado</string>
     <string name="offline_catalog">No se pudo actualizar. Se muestra el último catálogo guardado.</string>

@@ -18,6 +18,7 @@ object Store {
     private const val KEY_CATALOG = "catalog"
     private const val KEY_HIDDEN = "hidden"
     private const val KEY_SEARCHES = "searches"
+    private const val KEY_UPDATE_ASKED = "update_asked"
     private const val MAX_PROGRESS = 2000
     private const val MAX_CATALOG = 300
     private const val MAX_SEARCHES = 10
@@ -31,6 +32,11 @@ object Store {
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences("animetv", Context.MODE_PRIVATE)
     }
+
+    /** Última versión nueva por la que ya se preguntó. */
+    var updateAsked: Int
+        get() = prefs.getInt(KEY_UPDATE_ASKED, 0)
+        set(value) = prefs.edit().putInt(KEY_UPDATE_ASKED, value).apply()
 
     // ----------------------------------------------------------- Favoritos
 

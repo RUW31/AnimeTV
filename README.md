@@ -25,6 +25,7 @@ AnimeTV/
     │   ├── PlayerActivity.kt      ← Reproductor nativo (ExoPlayer) solo para enlaces directos .m3u8/.mp4
     │   ├── CardPresenter.kt       ← Tarjetas de póster, menú y episodio
     │   ├── Store.kt               ← Favoritos y progreso guardados en la TV
+    │   ├── Updater.kt             ← Busca, descarga e instala versiones nuevas desde Releases
     │   └── Nav.kt / Models.kt / Util.kt
     └── res/  (layouts, strings, colores, tema, íconos, banner de TV)
 ```
@@ -87,7 +88,8 @@ descargarlo sin iniciar sesión.
    activa **Downloader**.
 3. En Downloader escribe:
    `https://github.com/<usuario>/<repo>/releases/latest/download/app-debug.apk`
-4. Pulsa **Instalar**. Para actualizar, repite el paso 3: el APK siempre se firma
+4. Pulsa **Instalar**. Las siguientes versiones se instalan desde la propia app
+   (aviso al abrirla o **Explorar › Actualizar app**). También puedes repetir el paso 3: el APK siempre se firma
    con `app/debug.keystore`, así que se instala encima de la versión anterior.
 
 ## Ajustar el scraper al sitio (importante)

@@ -75,7 +75,7 @@ object Nav {
                 )
                 MenuCard.Kind.RANDOM -> Catalog.random()?.let { open(activity, it) }
                     ?: Toast.makeText(activity, R.string.random_empty, Toast.LENGTH_SHORT).show()
-                MenuCard.Kind.REFRESH, MenuCard.Kind.QUERY -> Unit // los maneja su propia pantalla
+                MenuCard.Kind.REFRESH, MenuCard.Kind.QUERY, MenuCard.Kind.UPDATE -> Unit // los maneja su propia pantalla
                 MenuCard.Kind.LIBRARY, MenuCard.Kind.GENRE -> {
                     val url = item.url
                     if (url.isNullOrBlank()) {

@@ -10,7 +10,7 @@ adb logcat -c
 adb shell am start -n $P/.MainActivity
 sleep 12; adb shell pidof $P >/dev/null || { echo "La app no estaba viva: se reabre"; adb shell am start -n $P/.MainActivity; }
 sleep 6; shot carga
-sleep 25; shot aviso; key BACK; sleep 2; shot destacado
+sleep 25; shot destacado
 sleep 15; shot destacado-2
 key DPAD_DOWN; sleep 3; shot fila1
 key DPAD_RIGHT DPAD_RIGHT; sleep 3; shot fila1-derecha
